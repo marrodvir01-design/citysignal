@@ -1,0 +1,23 @@
+# CitySignal on Cloudflare Workers (web + API) with a D1 database.
+# Local development needs no Cloudflare account: `npm run dev` uses a local SQLite copy of D1.
+name = "citysignal"
+main = "api/src/index.js"
+compatibility_date = "2025-12-01"
+
+[build]
+command = "node scripts/build.mjs"
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "citysignal"
+# Replace with the real id from `wrangler d1 create citysignal` before deploying.
+database_id = "00000000-0000-0000-0000-000000000000"
+
+# Optional secrets for production (set with `wrangler secret put`):
+#   HASH_SALT         random string used to hash browser ids and IPs
+#   TURNSTILE_SECRET  Cloudflare Turnstile secret; when unset, the bot check is skipped

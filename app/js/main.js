@@ -1,0 +1,970 @@
+// CitySignal web app: traffic-light map, three-tap reports and public history.
+// SPDX-License-Identifier: AGPL-3.0-only
+
+import { loadLocale, initialLocale, t, pick, formatDate, timeAgo, locale } from './i18n.js';
+import { createStore, mine, done } from './store.js';
+import {
+  DEFAULT_RULES,
+  activeReports,
+  citySummary,
+  daysOpen,
+  filterByService,
+  groupByZone,
+  isActive,
+  isConfirmed,
+  zoneColors,
+} from '../shared/semaforo.js';
+import { cityForPoint } from '../shared/geo.js';
+import { cellToBoundary, cellToLatLng } from '../vendor/h3-js.es.js';
+import { drawShareCard, shareCanvas } from './sharecard.js';
+
+const COLORS = { red: '#d93025', yellow: '#f2b705', green: '#1e8e3e', none: '#9aa0a6' };
+const BLANK_STYLE = {
+  version: 8,
+  sources: {},
+  layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#eef0f2' } }],
+};
+
+const app = {
+  bundle: null,
+  rules: DEFAULT_RULES,
+  store: null,
+  reports: [],
+  now: Date.now(),
+  service: 'all',
+  map: null,
+  mapReady: false,
+  flow: null,
+};
+
+boot().catch((err) => {
+  console.error(err);
+  document.body.textContent = 'CitySignal could not start. / CitySignal no pudo iniciar.';
+});
+
+async function boot() {
+  app.bundle = await (await fetch('config/bundle.json')).json();
+  const { instance } = app.bundle;
+  app.rules = { ...DEFAULT_RULES, ...instance.rules };
+  await loadLocale(initialLocale(instance.locales, instance.defaultLocale));
+  app.store = await createStore(app.bundle);
+  document.title = instance.name;
+  renderChrome();
+  initMap();
+  await refresh();
+  window.addEventListener('hashchange', route);
+  route();
+}
+
+// ---------- data ----------
+
+async function refresh() {
+  app.reports = await app.store.list();
+  app.now = Date.now();
+  renderBanners();
+  updateMap();
+}
+
+function cityById(id) {
+  return app.bundle.cities.find((c) => c.id === id);
+}
+
+function stateLabel(report) {
+  return t(`states.${report.state}`);
+}
+
+/** A short, readable zone code: H3 ids end in padding "f"s, so use the digits before them. */
+function shortZone(zone) {
+  return zone.replace(/f+$/, '').slice(-4).toUpperCase();
+}
+
+function serviceIcon(serviceId) {
+  return app.bundle.services.find((s) => s.id === serviceId)?.icon || '•';
+}
+
+// ---------- chrome: header, banners, filters, menu ----------
+
+function renderChrome() {
+  const { instance } = app.bundle;
+  document.getElementById('appName').textContent = instance.name;
+  document.getElementById('tagline').textContent = t('app.tagline');
+
+  const langBtn = document.getElementById('langBtn');
+  const other = instance.locales.find((l) => l !== locale()) || locale();
+  langBtn.textContent = other.toUpperCase();
+  langBtn.setAttribute('aria-label', t('app.changeLanguage'));
+  langBtn.onclick = async () => {
+    await loadLocale(other);
+    renderChrome();
+    renderBanners();
+    route();
+    if (app.flow) renderFlow();
+  };
+
+  document.getElementById('menuBtn').setAttribute('aria-label', t('menu.open'));
+  document.getElementById('menuBtn').onclick = openMenu;
+
+  const demo = document.getElementById('demoBanner');
+  demo.hidden = app.store.mode !== 'demo';
+  demo.textContent = t('app.demoMode');
+
+  const reportBtn = document.getElementById('reportBtn');
+  reportBtn.textContent = t('report.button');
+  reportBtn.onclick = startReport;
+
+  renderFilters();
+  renderLegend();
+}
+
+function renderFilters() {
+  const nav = document.getElementById('filters');
+  nav.replaceChildren(
+    ...[{ id: 'all', icon: '' }, ...app.bundle.services].map((s) =>
+      el(
+        'button',
+        {
+          class: `chip${app.service === s.id ? ' chip-on' : ''}`,
+          'aria-pressed': String(app.service === s.id),
+          onclick: () => {
+            app.service = s.id;
+            renderFilters();
+            renderBanners();
+            updateMap();
+          },
+        },
+        s.id === 'all' ? t('filters.all') : `${s.icon} ${t(`services.${s.id}`)}`,
+      ),
+    ),
+  );
+}
+
+function renderLegend() {
+  document.getElementById('legend').replaceChildren(
+    ...['red', 'yellow', 'green'].map((c) =>
+      el('span', { class: 'legend-item' }, el('i', { class: `dot dot-${c}` }), t(`colors.${c}`)),
+    ),
+  );
+}
+
+function renderBanners() {
+  const box = document.getElementById('cityBanners');
+  box.replaceChildren(
+    ...app.bundle.cities.map((city) => {
+      const s = citySummary(app.reports, city.id, app.service, app.now, app.rules);
+      return el(
+        'div',
+        { class: `banner banner-${s.color}` },
+        el('strong', {}, t('banner.today', { city: t(`cities.${city.id}`) })),
+        el('span', { class: 'banner-color' }, t(`colors.${s.color}`).toUpperCase()),
+      );
+    }),
+  );
+}
+
+function openMenu() {
+  const links = [
+    ['#/mine', t('menu.mine')],
+    ['#/stats', t('menu.stats')],
+    ['#/official', t('menu.official')],
+    ['#/privacy', t('menu.privacy')],
+  ];
+  const items = [
+    ...links.map(([href, label]) => el('a', { class: 'menu-item', href, onclick: closeSheet }, label)),
+    el('button', { class: 'menu-item', onclick: shareCityCard }, t('menu.shareCard')),
+  ];
+  if (app.store.mode === 'demo') {
+    items.push(
+      el(
+        'button',
+        {
+          class: 'menu-item',
+          onclick: async () => {
+            app.store.reset();
+            closeSheet();
+            await refresh();
+          },
+        },
+        t('menu.resetDemo'),
+      ),
+    );
+  }
+  openSheet(el('div', {}, el('h2', {}, t('menu.title')), ...items));
+}
+
+// ---------- map ----------
+
+function initMap() {
+  const { instance } = app.bundle;
+  const map = new maplibregl.Map({
+    container: 'map',
+    style: instance.map.style,
+    center: instance.map.center,
+    zoom: instance.map.zoom,
+    attributionControl: { compact: true },
+  });
+  app.map = map;
+  map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
+
+  // If the base map can't load (offline, blocked), keep working on a plain background.
+  const fallback = setTimeout(() => {
+    if (!app.mapReady) map.setStyle(BLANK_STYLE);
+  }, 8000);
+  map.on('error', (e) => {
+    if (!app.mapReady && /style/i.test(String(e?.error?.message || ''))) map.setStyle(BLANK_STYLE);
+  });
+  map.on('style.load', () => {
+    clearTimeout(fallback);
+    addLayers();
+    app.mapReady = true;
+    updateMap();
+  });
+  map.on('click', onMapClick);
+}
+
+function addLayers() {
+  const map = app.map;
+  map.addSource('cities', {
+    type: 'geojson',
+    data: {
+      type: 'FeatureCollection',
+      features: app.bundle.cities.map((c) => ({ type: 'Feature', properties: { id: c.id }, geometry: c.boundary })),
+    },
+  });
+  map.addLayer({
+    id: 'cities-line',
+    type: 'line',
+    source: 'cities',
+    paint: { 'line-color': '#5f6368', 'line-width': 1.5, 'line-dasharray': [2, 2] },
+  });
+  map.addSource('zones', { type: 'geojson', data: emptyCollection() });
+  map.addLayer({
+    id: 'zones-fill',
+    type: 'fill',
+    source: 'zones',
+    paint: {
+      'fill-color': ['get', 'fill'],
+      'fill-opacity': ['case', ['==', ['get', 'color'], 'none'], 0.15, 0.55],
+    },
+  });
+  map.addLayer({
+    id: 'zones-line',
+    type: 'line',
+    source: 'zones',
+    paint: { 'line-color': ['get', 'fill'], 'line-width': 1.5 },
+  });
+  map.addSource('pick', { type: 'geojson', data: emptyCollection() });
+  map.addLayer({
+    id: 'pick',
+    type: 'circle',
+    source: 'pick',
+    paint: { 'circle-radius': 9, 'circle-color': '#1a73e8', 'circle-stroke-color': '#fff', 'circle-stroke-width': 3 },
+  });
+}
+
+function emptyCollection() {
+  return { type: 'FeatureCollection', features: [] };
+}
+
+function updateMap() {
+  if (!app.mapReady) return;
+  const features = [];
+  for (const city of app.bundle.cities) {
+    const cityReports = filterByService(
+      app.reports.filter((r) => r.city === city.id),
+      app.service,
+    );
+    for (const [zone, color] of zoneColors(cityReports, app.now, app.rules)) {
+      const ring = cellToBoundary(zone, true);
+      features.push({
+        type: 'Feature',
+        properties: { zone, city: city.id, color, fill: COLORS[color] },
+        geometry: { type: 'Polygon', coordinates: [ring] },
+      });
+    }
+  }
+  app.map.getSource('zones').setData({ type: 'FeatureCollection', features });
+}
+
+function showPick(lngLat) {
+  if (!app.mapReady) return;
+  app.map.getSource('pick').setData(
+    lngLat
+      ? { type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'Point', coordinates: lngLat } }] }
+      : emptyCollection(),
+  );
+}
+
+function onMapClick(e) {
+  if (app.flow?.step === 'location') {
+    choosePoint([e.lngLat.lng, e.lngLat.lat]);
+    return;
+  }
+  if (app.flow) return;
+  const hit = app.map.queryRenderedFeatures(e.point, { layers: ['zones-fill'] })[0];
+  if (hit) openZone(hit.properties.zone, hit.properties.city);
+}
+
+// ---------- zone sheet ----------
+
+function openZone(zone, cityId) {
+  const zoneReports = filterByService(
+    app.reports.filter((r) => r.zone === zone),
+    app.service,
+  );
+  const active = activeReports(zoneReports, app.now, app.rules);
+  const color = zoneColors(zoneReports, app.now, app.rules).get(zone) || 'none';
+  const recentPositive = zoneReports.filter(
+    (r) => r.type === 'positive' && app.now - r.createdAt < app.rules.statusHours * 3600e3,
+  );
+  const rows = [...active, ...recentPositive]
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .map((r) => reportRow(r, { withMeToo: r.type !== 'positive' }));
+
+  openSheet(
+    el(
+      'div',
+      {},
+      el('h2', {}, `${t(`cities.${cityId}`)} · ${t('zone.label', { id: shortZone(zone) })}`),
+      el('p', { class: `pill pill-${color}` }, t(`colors.${color}`)),
+      el('p', { class: 'muted' }, t('zone.activeCount', { n: active.length })),
+      rows.length ? el('ul', { class: 'list' }, rows) : el('p', {}, t('zone.empty')),
+      el('p', { class: 'muted small' }, t('zone.nameSoon')),
+    ),
+  );
+}
+
+function reportRow(r, { withMeToo = false } = {}) {
+  const canMeToo = withMeToo && !mine.has(r.id) && !done.has(r.id, 'metoo') && !r.resolvedAt;
+  return el(
+    'li',
+    { class: 'row' },
+    el(
+      'a',
+      { href: `#/r/${r.id}`, onclick: closeSheet, class: 'row-main' },
+      el('span', { class: 'row-title' }, `${serviceIcon(r.service)} ${stateLabel(r)}`),
+      el(
+        'span',
+        { class: 'muted small' },
+        [timeAgo(r.createdAt, app.now), r.confirmations ? t('zone.confirmations', { n: r.confirmations }) : null]
+          .filter(Boolean)
+          .join(' · '),
+      ),
+    ),
+    canMeToo
+      ? el(
+          'button',
+          {
+            class: 'btn btn-small',
+            onclick: async (ev) => {
+              ev.currentTarget.disabled = true;
+              await sendEvent(r.id, 'metoo');
+              closeSheet();
+            },
+          },
+          t('zone.meToo'),
+        )
+      : null,
+  );
+}
+
+async function sendEvent(id, type, value) {
+  try {
+    const updated = await app.store.addEvent(id, type, value);
+    done.add(id, type);
+    toast(t(`events.thanks.${type}`));
+    await refresh();
+    return updated;
+  } catch (err) {
+    toast(t(`errors.${err.code || 'server_error'}`));
+    return null;
+  }
+}
+
+// ---------- report flow: location, service and state, done ----------
+
+function startReport() {
+  location.hash = '#/';
+  app.flow = { step: 'location' };
+  renderFlow();
+}
+
+function cancelFlow() {
+  app.flow = null;
+  showPick(null);
+  closeSheet();
+}
+
+function renderFlow() {
+  const flow = app.flow;
+  const header = (stepNo, title) =>
+    el(
+      'div',
+      { class: 'flow-head' },
+      el('span', { class: 'muted small' }, t('report.step', { n: stepNo, total: 3 })),
+      el('h2', {}, title),
+    );
+  const cancel = el('button', { class: 'btn btn-link', onclick: cancelFlow }, t('report.cancel'));
+
+  if (flow.step === 'location') {
+    openSheet(
+      el(
+        'div',
+        {},
+        header(1, t('report.whereTitle')),
+        el('button', { class: 'btn btn-primary btn-big', onclick: useMyLocation }, `📍 ${t('report.useLocation')}`),
+        el('p', { class: 'muted' }, t('report.orTapMap')),
+        flow.error ? el('p', { class: 'error' }, flow.error) : null,
+        cancel,
+      ),
+      { modal: false, onClose: cancelFlow },
+    );
+    return;
+  }
+
+  if (flow.step === 'service') {
+    openSheet(
+      el(
+        'div',
+        {},
+        header(2, t('report.whatTitle')),
+        el('p', { class: 'muted' }, t('report.inCity', { city: t(`cities.${flow.city}`) })),
+        el(
+          'div',
+          { class: 'grid' },
+          app.bundle.services.map((s) =>
+            el(
+              'button',
+              {
+                class: 'btn btn-tile',
+                onclick: () => {
+                  flow.service = s.id;
+                  flow.step = 'state';
+                  renderFlow();
+                },
+              },
+              el('span', { class: 'tile-icon' }, s.icon),
+              t(`services.${s.id}`),
+            ),
+          ),
+        ),
+        el('button', { class: 'btn btn-link', onclick: () => ((flow.step = 'location'), renderFlow()) }, t('report.back')),
+        cancel,
+      ),
+      { onClose: cancelFlow },
+    );
+    return;
+  }
+
+  if (flow.step === 'state') {
+    const service = app.bundle.services.find((s) => s.id === flow.service);
+    openSheet(
+      el(
+        'div',
+        {},
+        header(2, `${service.icon} ${t(`services.${service.id}`)}`),
+        el(
+          'div',
+          { class: 'stack' },
+          service.states.map((st) =>
+            el(
+              'button',
+              {
+                class: `btn btn-state${st.type === 'positive' ? ' btn-positive' : ''}`,
+                disabled: flow.sending,
+                onclick: () => submitReport(st.id),
+              },
+              t(`states.${st.id}`),
+            ),
+          ),
+        ),
+        el('div', { id: 'turnstile' }),
+        flow.error ? el('p', { class: 'error' }, flow.error) : null,
+        el('button', { class: 'btn btn-link', onclick: () => ((flow.step = 'service'), renderFlow()) }, t('report.back')),
+        cancel,
+      ),
+      { onClose: cancelFlow },
+    );
+    return;
+  }
+
+  if (flow.step === 'done') {
+    const report = flow.report;
+    const city = cityById(report.city);
+    const folioInput = el('input', {
+      id: 'folio',
+      inputmode: 'text',
+      autocomplete: 'off',
+      maxlength: '40',
+      placeholder: '123456',
+    });
+    openSheet(
+      el(
+        'div',
+        {},
+        header(3, t('report.doneTitle')),
+        el('p', {}, t('report.doneText')),
+        report.type === 'positive'
+          ? null
+          : el(
+              'form',
+              {
+                class: 'folio-form',
+                onsubmit: async (ev) => {
+                  ev.preventDefault();
+                  const saved = await sendEvent(report.id, 'folio', folioInput.value);
+                  if (saved) flow.report = saved;
+                  if (saved) renderFlow();
+                },
+              },
+              el(
+                'label',
+                { for: 'folio' },
+                city.folioLabel ? t('report.folioLabel', { label: city.folioLabel }) : t('report.folioLabelGeneric'),
+              ),
+              report.folio
+                ? el('p', { class: 'ok' }, t('report.folioSaved', { folio: report.folio }))
+                : el('div', { class: 'inline' }, folioInput, el('button', { class: 'btn', type: 'submit' }, t('report.save'))),
+              el('p', { class: 'muted small' }, t('report.noPersonalData')),
+            ),
+        el('div', { class: 'inline' },
+          el('button', { class: 'btn btn-primary', onclick: () => shareReport(report) }, t('report.share')),
+          el('a', { class: 'btn', href: `#/r/${report.id}`, onclick: cancelFlow }, t('report.viewHistory')),
+        ),
+        el('a', { class: 'btn btn-link', href: '#/official', onclick: cancelFlow }, t('report.howOfficial')),
+        el('button', { class: 'btn btn-link', onclick: cancelFlow }, t('report.close')),
+      ),
+      { onClose: cancelFlow },
+    );
+  }
+}
+
+function useMyLocation() {
+  if (!navigator.geolocation) {
+    app.flow.error = t('errors.no_geolocation');
+    renderFlow();
+    return;
+  }
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      const point = [pos.coords.longitude, pos.coords.latitude];
+      app.map?.flyTo({ center: point, zoom: 14 });
+      choosePoint(point);
+    },
+    () => {
+      app.flow.error = t('errors.no_geolocation');
+      renderFlow();
+    },
+    { enableHighAccuracy: true, timeout: 10000 },
+  );
+}
+
+function choosePoint(lngLat) {
+  const city = cityForPoint(lngLat, app.bundle.cities);
+  if (!city) {
+    app.flow.error = t('errors.outside_area');
+    showPick(null);
+    renderFlow();
+    return;
+  }
+  Object.assign(app.flow, { point: lngLat, city, step: 'service', error: null });
+  showPick(lngLat);
+  renderFlow();
+}
+
+async function submitReport(stateId) {
+  const flow = app.flow;
+  flow.sending = true;
+  flow.error = null;
+  renderFlow();
+  try {
+    const turnstileToken = await turnstile();
+    const report = await app.store.create({
+      lng: flow.point[0],
+      lat: flow.point[1],
+      service: flow.service,
+      state: stateId,
+      turnstileToken,
+    });
+    mine.add(report.id);
+    Object.assign(flow, { step: 'done', report, sending: false });
+    showPick(null);
+    await refresh();
+    renderFlow();
+  } catch (err) {
+    flow.sending = false;
+    flow.error = t(`errors.${err.code || 'server_error'}`);
+    renderFlow();
+  }
+}
+
+/** Cloudflare Turnstile bot check, only when the instance has a site key. */
+function turnstile() {
+  const siteKey = app.bundle.instance.turnstileSiteKey;
+  if (!siteKey) return Promise.resolve(undefined);
+  return new Promise((resolve, reject) => {
+    const render = () =>
+      window.turnstile.render('#turnstile', {
+        sitekey: siteKey,
+        appearance: 'interaction-only',
+        callback: resolve,
+        'error-callback': () => reject(Object.assign(new Error(), { code: 'bot_check_failed' })),
+      });
+    if (window.turnstile) return render();
+    const script = document.createElement('script');
+    script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+    script.onload = render;
+    script.onerror = () => reject(Object.assign(new Error(), { code: 'bot_check_failed' }));
+    document.head.append(script);
+  });
+}
+
+function reportUrl(id) {
+  return `${location.origin}${location.pathname}#/r/${id}`;
+}
+
+async function shareReport(report) {
+  const url = reportUrl(report.id);
+  const text = `${stateLabel(report)} · ${t(`cities.${report.city}`)} · ${app.bundle.instance.name}`;
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: app.bundle.instance.name, text, url });
+      return;
+    } catch {
+      /* cancelled */
+    }
+  }
+  await navigator.clipboard?.writeText(url);
+  toast(t('report.linkCopied'));
+}
+
+function shareCityCard() {
+  const summaries = Object.fromEntries(
+    app.bundle.cities.map((c) => [c.id, citySummary(app.reports, c.id, app.service, Date.now(), app.rules)]),
+  );
+  const tz = app.bundle.cities[0].timezone;
+  const canvas = drawShareCard({
+    instanceName: app.bundle.instance.name,
+    cities: app.bundle.cities,
+    summaries,
+    serviceLabel: app.service === 'all' ? t('filters.allServices') : t(`services.${app.service}`),
+    stamp: formatDate(Date.now(), tz, true),
+    url: `${location.host}${location.pathname}`.replace(/\/$/, ''),
+  });
+  shareCanvas(canvas, `${app.bundle.instance.id}-${new Date().toISOString().slice(0, 10)}.png`, app.bundle.instance.name);
+}
+
+// ---------- pages ----------
+
+async function route() {
+  const hash = location.hash.replace(/^#\/?/, '');
+  const [name, arg] = hash.split('/');
+  const page = document.getElementById('page');
+  if (!name) {
+    page.hidden = true;
+    return;
+  }
+  if (app.flow) cancelFlow();
+  closeSheet();
+  const pages = { r: reportPage, mine: minePage, stats: statsPage, official: officialPage, privacy: privacyPage };
+  const render = pages[name];
+  if (!render) {
+    location.hash = '#/';
+    return;
+  }
+  page.hidden = false;
+  page.replaceChildren(el('p', { class: 'muted' }, '…'));
+  const content = await render(arg);
+  page.replaceChildren(
+    el('a', { class: 'btn btn-link back', href: '#/' }, `← ${t('page.backToMap')}`),
+    content,
+  );
+  page.scrollTop = 0;
+}
+
+async function reportPage(id) {
+  let report;
+  try {
+    report = await app.store.get(id);
+  } catch {
+    return el('p', {}, t('errors.not_found'));
+  }
+  const city = cityById(report.city);
+  const tz = city.timezone;
+  const now = Date.now();
+  const sameZoneService = app.reports.filter((r) => r.zone === report.zone && r.service === report.service);
+  const active = isActive(report, now, sameZoneService, app.rules);
+  const days = daysOpen(report, now);
+  const date = (ms) => formatDate(ms, tz);
+
+  let status;
+  if (report.type === 'positive') status = t('detail.statusPositive');
+  else if (report.resolvedAt) status = t('detail.statusResolved', { date: date(report.resolvedAt), days });
+  else if (active) status = t('detail.statusOpen', { days });
+  else status = report.type === 'status' ? t('detail.statusExpiredStatus') : t('detail.statusExpiredProblem');
+
+  const summary = [];
+  if (report.type !== 'positive') {
+    summary.push(t('detail.since', { state: stateLabel(report), date: date(report.createdAt), days }));
+  }
+  if (report.folio) {
+    summary.push(
+      t('detail.folio', { label: city.folioLabel || t('detail.officialTicket'), folio: report.folio }),
+    );
+  }
+  if (report.agencyResolvedAt) {
+    summary.push(
+      t('detail.agencySaidResolved', {
+        agency: report.agency || t('detail.theAgency'),
+        date: date(report.agencyResolvedAt),
+      }),
+    );
+  }
+  if (report.stillBroken) summary.push(t('detail.stillBroken', { n: report.stillBroken }));
+  if (report.type !== 'positive' && isConfirmed(report, app.rules)) summary.push(t('detail.confirmed'));
+
+  const isMine = mine.has(report.id);
+  const actions = [];
+  const action = (type, label, primary = false) =>
+    done.has(report.id, type)
+      ? null
+      : el(
+          'button',
+          {
+            class: `btn${primary ? ' btn-primary' : ''}`,
+            onclick: async () => {
+              if (await sendEvent(report.id, type)) route();
+            },
+          },
+          label,
+        );
+  if (report.type !== 'positive' && !report.resolvedAt) {
+    if (!isMine) actions.push(action('metoo', t('zone.meToo'), true));
+    actions.push(action('resolved', t('detail.saysResolved')));
+    actions.push(action('agency_resolved', t('detail.agencyResolvedButton')));
+  }
+  if (report.type !== 'positive' && (report.resolvedAt || report.agencyResolvedAt)) {
+    actions.push(action('still_broken', t('detail.saysStillBroken')));
+  }
+
+  const folioForm =
+    report.type !== 'positive' && !report.folio && !report.resolvedAt
+      ? (() => {
+          const input = el('input', { id: 'folio', maxlength: '40', placeholder: '123456', autocomplete: 'off' });
+          return el(
+            'form',
+            {
+              class: 'folio-form',
+              onsubmit: async (ev) => {
+                ev.preventDefault();
+                if (await sendEvent(report.id, 'folio', input.value)) route();
+              },
+            },
+            el(
+              'label',
+              { for: 'folio' },
+              city.folioLabel ? t('report.folioLabel', { label: city.folioLabel }) : t('report.folioLabelGeneric'),
+            ),
+            el('div', { class: 'inline' }, input, el('button', { class: 'btn', type: 'submit' }, t('report.save'))),
+            el('p', { class: 'muted small' }, t('report.noPersonalData')),
+          );
+        })()
+      : null;
+
+  const timeline = report.events.map((e) =>
+    el(
+      'li',
+      {},
+      el('span', { class: 'muted small' }, formatDate(e.at, tz, true)),
+      el('span', {}, t(`events.${e.type}`, { value: e.value || '' })),
+    ),
+  );
+  if (report.resolvedAt) {
+    timeline.push(
+      el('li', {}, el('span', { class: 'muted small' }, formatDate(report.resolvedAt, tz, true)), el('span', {}, t('events.markedResolved'))),
+    );
+  }
+
+  return el(
+    'article',
+    { class: 'detail' },
+    el('h1', {}, `${serviceIcon(report.service)} ${stateLabel(report)}`),
+    el('p', { class: 'muted' }, `${t(`cities.${report.city}`)} · ${t('zone.label', { id: shortZone(report.zone) })}`),
+    el('p', { class: 'pill' }, status),
+    summary.length ? el('p', { class: 'summary' }, summary.join(' ')) : null,
+    actions.filter(Boolean).length ? el('div', { class: 'inline wrap' }, actions) : null,
+    folioForm,
+    el('h2', {}, t('detail.history')),
+    el('ul', { class: 'timeline' }, timeline),
+    el('button', { class: 'btn btn-link', onclick: () => shareReport(report) }, t('report.share')),
+  );
+}
+
+async function minePage() {
+  const ids = mine.list();
+  const all = app.store.mode === 'live' ? await app.store.list('all') : app.reports;
+  const reports = all.filter((r) => ids.includes(r.id)).sort((a, b) => b.createdAt - a.createdAt);
+  return el(
+    'section',
+    {},
+    el('h1', {}, t('menu.mine')),
+    el('p', { class: 'muted' }, t('mine.explain')),
+    reports.length ? el('ul', { class: 'list' }, reports.map((r) => reportRow(r))) : el('p', {}, t('mine.empty')),
+  );
+}
+
+async function statsPage() {
+  const all = app.store.mode === 'live' ? await app.store.list('all') : app.reports;
+  const now = Date.now();
+  const problems = all.filter((r) => r.type !== 'positive');
+  const median = (values) => {
+    if (!values.length) return '—';
+    const sorted = [...values].sort((a, b) => a - b);
+    return sorted[Math.floor(sorted.length / 2)];
+  };
+
+  const cityBlocks = app.bundle.cities.map((city) => {
+    const list = problems.filter((r) => r.city === city.id);
+    const zones = groupByZone(all.filter((r) => r.city === city.id));
+    const openNow = [...zones.values()].reduce(
+      (sum, z) => sum + activeReports(z, now, app.rules).filter((r) => r.type !== 'positive').length,
+      0,
+    );
+    const resolved = list.filter((r) => r.resolvedAt);
+    const withFolio = list.filter((r) => r.folio).length;
+    const rows = app.bundle.services.map((s) => {
+      const bySvc = list.filter((r) => r.service === s.id);
+      return el(
+        'tr',
+        {},
+        el('td', {}, `${s.icon} ${t(`services.${s.id}`)}`),
+        el('td', {}, String(bySvc.length)),
+        el('td', {}, String(bySvc.filter((r) => r.resolvedAt).length)),
+      );
+    });
+    return el(
+      'section',
+      { class: 'card' },
+      el('h2', {}, t(`cities.${city.id}`)),
+      el(
+        'div',
+        { class: 'numbers' },
+        number(list.length, t('stats.reports')),
+        number(openNow, t('stats.openNow')),
+        number(resolved.length, t('stats.resolved')),
+        number(median(resolved.map((r) => daysOpen(r, now))), t('stats.medianDays')),
+        number(withFolio, t('stats.withFolio')),
+      ),
+      el(
+        'table',
+        {},
+        el('thead', {}, el('tr', {}, el('th', {}, t('stats.service')), el('th', {}, t('stats.reports')), el('th', {}, t('stats.resolved')))),
+        el('tbody', {}, rows),
+      ),
+    );
+  });
+
+  const href =
+    app.store.mode === 'live'
+      ? app.store.exportUrl()
+      : app.store.exportUrl(all, (zone) => cellToLatLng(zone));
+  return el(
+    'section',
+    {},
+    el('h1', {}, t('menu.stats')),
+    el('p', { class: 'muted' }, t('stats.explain')),
+    ...cityBlocks,
+    el('a', { class: 'btn btn-primary', href, download: `${app.bundle.instance.id}-reports.csv` }, t('stats.download')),
+    el('p', { class: 'muted small' }, t('stats.downloadNote')),
+  );
+}
+
+function number(value, label) {
+  return el('div', { class: 'number' }, el('strong', {}, String(value)), el('span', { class: 'muted small' }, label));
+}
+
+async function officialPage() {
+  const blocks = app.bundle.cities.map((city) =>
+    el(
+      'section',
+      { class: 'card' },
+      el('h2', {}, t(`cities.${city.id}`)),
+      el(
+        'ul',
+        { class: 'list' },
+        app.bundle.services.map((s) => {
+          const channels = city.officialChannels.filter((ch) => ch.services.includes(s.id));
+          return el(
+            'li',
+            { class: 'row-block' },
+            el('strong', {}, `${s.icon} ${t(`services.${s.id}`)}`),
+            el('span', {}, `${t('official.agency')}: ${city.agencies?.[s.id] || t('official.pending')}`),
+            channels.length
+              ? channels.map((ch) => el('span', {}, `${ch.name}: ${pick(ch.text)}`))
+              : el('span', { class: 'muted' }, t('official.channelPending')),
+          );
+        }),
+      ),
+    ),
+  );
+  return el('section', {}, el('h1', {}, t('menu.official')), el('p', { class: 'muted' }, t('official.explain')), ...blocks);
+}
+
+async function privacyPage() {
+  const points = t('privacy.points').split('|');
+  return el(
+    'section',
+    {},
+    el('h1', {}, t('menu.privacy')),
+    el('p', {}, t('privacy.intro')),
+    el('ul', {}, points.map((p) => el('li', {}, p))),
+    el('p', { class: 'muted small' }, t('privacy.draft')),
+  );
+}
+
+// ---------- sheet, toast and DOM helpers ----------
+
+let sheetClose = null;
+
+function openSheet(content, { onClose } = {}) {
+  const sheet = document.getElementById('sheet');
+  sheet.replaceChildren(
+    el('button', { class: 'sheet-close', 'aria-label': t('report.close'), onclick: () => (onClose ? onClose() : closeSheet()) }, '×'),
+    content,
+  );
+  sheet.hidden = false;
+  sheetClose = onClose || null;
+}
+
+function closeSheet() {
+  const sheet = document.getElementById('sheet');
+  sheet.hidden = true;
+  sheet.replaceChildren();
+  sheetClose = null;
+}
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !document.getElementById('sheet').hidden) (sheetClose || closeSheet)();
+});
+
+function toast(message) {
+  const box = document.getElementById('toast');
+  box.textContent = message;
+  box.hidden = false;
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => (box.hidden = true), 3500);
+}
+
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props || {})) {
+    if (value == null || value === false) continue;
+    if (key === 'class') node.className = value;
+    else if (key.startsWith('on')) node.addEventListener(key.slice(2), value);
+    else node.setAttribute(key, value === true ? '' : value);
+  }
+  for (const child of children.flat(Infinity)) {
+    if (child == null || child === false) continue;
+    node.append(child instanceof Node ? child : String(child));
+  }
+  return node;
+}

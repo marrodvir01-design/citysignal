@@ -1,0 +1,156 @@
+// CitySignal traffic-light rules.
+// Shared by the web app (demo mode) and the API Worker, so both color the map the same way.
+// SPDX-License-Identifier: AGPL-3.0-only
+
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
+
+export const DEFAULT_RULES = {
+  statusHours: 72,
+  unconfirmedProblemDays: 14,
+  confirmationsNeeded: 2,
+  resolveVotesNeeded: 2,
+  redMinActive: 5,
+  yellowMinActive: 2,
+  redOpenDays: 30,
+  greenWindowDays: 30,
+  cityRedShare: 0.1,
+};
+
+/**
+ * A report as the app and the API exchange it:
+ * { id, city, service, state, type: 'status'|'problem'|'positive', zone,
+ *   createdAt: ms, folio: string|null, resolvedAt: ms|null, confirmations: number,
+ *   events: [{ type, at: ms, value? }] }
+ */
+
+export function isConfirmed(report, rules = DEFAULT_RULES) {
+  return Boolean(report.folio) || (report.confirmations || 0) >= rules.confirmationsNeeded;
+}
+
+/** True when a later "service is back" report in the same zone and service closes this one. */
+export function isClosedByPositive(report, sameZoneService) {
+  if (report.type !== 'status') return false;
+  return sameZoneService.some(
+    (other) => other.type === 'positive' && other.createdAt > report.createdAt,
+  );
+}
+
+export function isActive(report, now, sameZoneService = [], rules = DEFAULT_RULES) {
+  if (report.type === 'positive') return false;
+  if (report.resolvedAt) return false;
+  if (report.type === 'status') {
+    if (now - report.createdAt >= rules.statusHours * HOUR) return false;
+    return !isClosedByPositive(report, sameZoneService);
+  }
+  // problem
+  if (isConfirmed(report, rules)) return true;
+  return now - report.createdAt < rules.unconfirmedProblemDays * DAY;
+}
+
+export function daysOpen(report, now) {
+  const end = report.resolvedAt || now;
+  return Math.max(0, Math.floor((end - report.createdAt) / DAY));
+}
+
+/** Reports filtered to one service, or all when service is 'all'. */
+export function filterByService(reports, service) {
+  if (!service || service === 'all') return reports;
+  return reports.filter((r) => r.service === service);
+}
+
+export function groupByZone(reports) {
+  const zones = new Map();
+  for (const r of reports) {
+    if (!zones.has(r.zone)) zones.set(r.zone, []);
+    zones.get(r.zone).push(r);
+  }
+  return zones;
+}
+
+/** Active reports of one zone, honoring "service is back" reports per service. */
+export function activeReports(zoneReports, now, rules = DEFAULT_RULES) {
+  return zoneReports.filter((r) =>
+    isActive(
+      r,
+      now,
+      zoneReports.filter((o) => o.service === r.service),
+      rules,
+    ),
+  );
+}
+
+/**
+ * Color of one zone: 'red' | 'yellow' | 'green' | 'none'.
+ * zoneReports must already be filtered to the service being shown.
+ */
+export function zoneColor(zoneReports, now, rules = DEFAULT_RULES) {
+  const active = activeReports(zoneReports, now, rules);
+  const longOpen = active.some(
+    (r) => r.type === 'problem' && isConfirmed(r, rules) && now - r.createdAt >= rules.redOpenDays * DAY,
+  );
+  if (active.length >= rules.redMinActive || longOpen) return 'red';
+  if (active.length >= rules.yellowMinActive) return 'yellow';
+
+  // Green: most recent reports say the service is back...
+  const recent = zoneReports.filter((r) => now - r.createdAt < rules.statusHours * HOUR);
+  const positives = recent.filter((r) => r.type === 'positive').length;
+  if (positives > 0 && positives > recent.length / 2) return 'green';
+
+  // ...or nothing is active and something was fixed in the last 30 days.
+  if (active.length === 0) {
+    const window = rules.greenWindowDays * DAY;
+    const fixedRecently = zoneReports.some(
+      (r) =>
+        (r.resolvedAt && now - r.resolvedAt < window) ||
+        (r.type === 'positive' && now - r.createdAt < window),
+    );
+    if (fixedRecently) return 'green';
+  }
+  return 'none';
+}
+
+/** Map of zone id -> color for the reports given (already filtered by city and service). */
+export function zoneColors(reports, now, rules = DEFAULT_RULES) {
+  const result = new Map();
+  for (const [zone, list] of groupByZone(reports)) {
+    result.set(zone, zoneColor(list, now, rules));
+  }
+  return result;
+}
+
+/** Color of a whole city from the colors of its zones. */
+export function cityColor(colors, rules = DEFAULT_RULES) {
+  const values = [...colors.values()].filter((c) => c !== 'none');
+  if (values.length === 0) return 'green';
+  const reds = values.filter((c) => c === 'red').length;
+  const yellows = values.filter((c) => c === 'yellow').length;
+  if (reds / values.length >= rules.cityRedShare) return 'red';
+  if (reds + yellows > 0) return 'yellow';
+  return 'green';
+}
+
+/** Summary used by the header banners and the share card. */
+export function citySummary(reports, cityId, service, now, rules = DEFAULT_RULES) {
+  const cityReports = filterByService(
+    reports.filter((r) => r.city === cityId),
+    service,
+  );
+  const colors = zoneColors(cityReports, now, rules);
+  const counts = { red: 0, yellow: 0, green: 0, none: 0 };
+  for (const c of colors.values()) counts[c] += 1;
+  const active = [...groupByZone(cityReports).values()].reduce(
+    (sum, list) => sum + activeReports(list, now, rules).length,
+    0,
+  );
+  return { color: cityColor(colors, rules), zones: counts, active };
+}
+
+/**
+ * Whether a problem should now count as resolved, given resolve votes.
+ * votes: array of browser ids (hashed) that said "it's fixed"; reporter: the reporter's id.
+ */
+export function shouldResolve(votes, reporter, rules = DEFAULT_RULES) {
+  const distinct = new Set(votes);
+  return distinct.has(reporter) || distinct.size >= rules.resolveVotesNeeded;
+}

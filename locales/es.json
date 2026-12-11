@@ -1,0 +1,147 @@
+{
+  "app": {
+    "tagline": "Fallas de agua, luz y drenaje, reportadas por los vecinos",
+    "changeLanguage": "Change language to English",
+    "demoMode": "Modo de demostración: los reportes de ejemplo y los tuyos se guardan solo en este navegador."
+  },
+  "menu": {
+    "open": "Abrir menú",
+    "title": "Menú",
+    "mine": "Mis reportes",
+    "stats": "Cifras",
+    "official": "Cómo reportar oficialmente",
+    "privacy": "Aviso de privacidad",
+    "shareCard": "Compartir imagen del semáforo",
+    "resetDemo": "Reiniciar datos de ejemplo"
+  },
+  "filters": { "all": "Todo", "allServices": "Todos los servicios" },
+  "colors": { "red": "Rojo", "yellow": "Amarillo", "green": "Verde", "none": "Sin color" },
+  "banner": { "today": "{city} hoy" },
+  "cities": { "nuevo-laredo": "Nuevo Laredo", "laredo-tx": "Laredo, Texas" },
+  "services": { "agua": "Agua", "luz": "Luz", "drenaje": "Drenaje" },
+  "states": {
+    "sin_agua": "Sin agua",
+    "baja_presion": "Baja presión",
+    "turbia": "Agua turbia o con olor",
+    "fuga": "Fuga",
+    "ya_tengo_agua": "Ya tengo agua",
+    "sin_luz": "Sin luz",
+    "variaciones": "Variaciones de voltaje",
+    "ya_tengo_luz": "Ya tengo luz",
+    "tapado": "Tapado o desbordado",
+    "hundimiento": "Hundimiento",
+    "drenaje_arreglado": "Ya se arregló"
+  },
+  "zone": {
+    "label": "Zona {id}",
+    "activeCount": "Reportes activos: {n}",
+    "empty": "No hay reportes activos en esta zona.",
+    "nameSoon": "Pronto se verá el nombre de la colonia o del barrio.",
+    "confirmations": "{n} confirmaciones",
+    "meToo": "A mí también"
+  },
+  "events": {
+    "created": "Se reportó",
+    "metoo": "Alguien confirmó: a mí también",
+    "folio": "Se agregó el folio {value}",
+    "agency_resolved": "Alguien dice que la dependencia lo dio por resuelto",
+    "resolved": "Alguien dice que ya se resolvió",
+    "still_broken": "Alguien dice que sigue igual",
+    "markedResolved": "Quedó marcado como resuelto",
+    "thanks": {
+      "metoo": "Gracias, tu confirmación ya cuenta.",
+      "folio": "Folio guardado.",
+      "agency_resolved": "Anotado en el historial.",
+      "resolved": "Gracias, quedó en el historial.",
+      "still_broken": "Anotado: sigue igual."
+    }
+  },
+  "report": {
+    "button": "Reportar",
+    "step": "Paso {n} de {total}",
+    "cancel": "Cancelar",
+    "whereTitle": "¿Dónde es?",
+    "useLocation": "Usar mi ubicación",
+    "orTapMap": "O toca tu zona en el mapa. Solo se guarda la zona, nunca tu casa.",
+    "whatTitle": "¿Qué servicio?",
+    "inCity": "En {city}",
+    "back": "Atrás",
+    "doneTitle": "¡Listo!",
+    "doneText": "Tu reporte ya está en el mapa.",
+    "folioLabel": "Folio del {label} (opcional)",
+    "folioLabelGeneric": "Número de reporte oficial (opcional)",
+    "folioSaved": "Folio guardado: {folio}",
+    "save": "Guardar",
+    "noPersonalData": "No escribas nombres, teléfonos ni direcciones.",
+    "share": "Compartir",
+    "viewHistory": "Ver historial",
+    "howOfficial": "¿Cómo reportar oficialmente?",
+    "close": "Cerrar",
+    "linkCopied": "Enlace copiado."
+  },
+  "detail": {
+    "statusPositive": "Reporte de servicio restablecido",
+    "statusResolved": "Resuelto el {date}, después de {days} días",
+    "statusOpen": "Abierto: {days} días",
+    "statusExpiredStatus": "Ya no cuenta en el mapa: pasaron 72 horas o alguien reportó que ya hay servicio",
+    "statusExpiredProblem": "Ya no cuenta en el mapa: nadie lo confirmó en 14 días",
+    "since": "{state} desde el {date} ({days} días).",
+    "folio": "Folio {label}: {folio}.",
+    "officialTicket": "oficial",
+    "agencySaidResolved": "Según los vecinos, {agency} lo dio por resuelto el {date}.",
+    "theAgency": "la dependencia",
+    "stillBroken": "{n} personas dicen que sigue igual.",
+    "confirmed": "Confirmado por los vecinos.",
+    "saysResolved": "Ya se resolvió",
+    "agencyResolvedButton": "La dependencia dijo que se resolvió",
+    "saysStillBroken": "Sigue igual",
+    "history": "Historial"
+  },
+  "page": { "backToMap": "Mapa" },
+  "mine": {
+    "explain": "Este navegador recuerda tus reportes para que puedas agregar el folio o marcar que ya se resolvió.",
+    "empty": "Todavía no has reportado nada desde este navegador."
+  },
+  "stats": {
+    "explain": "Cifras que salen solas del historial de reportes.",
+    "reports": "Reportes",
+    "openNow": "Abiertos ahora",
+    "resolved": "Resueltos",
+    "medianDays": "Días para resolver (mediana)",
+    "withFolio": "Con folio oficial",
+    "service": "Servicio",
+    "download": "Descargar datos (CSV)",
+    "downloadNote": "Sin datos personales: zona, servicio, estado, fechas y folio."
+  },
+  "official": {
+    "explain": "Reportar aquí no sustituye el reporte oficial. Repórtalo también con la dependencia y agrega el folio a tu reporte.",
+    "agency": "Dependencia",
+    "pending": "Por confirmar",
+    "channelPending": "Canal oficial por confirmar."
+  },
+  "privacy": {
+    "intro": "Lo público es la falla y la zona, nunca la persona ni su casa.",
+    "points": "No hay cuentas y no pedimos nombre, teléfono ni correo.|De tu ubicación solo guardamos la zona (un hexágono de unos 0.7 km²), no el punto exacto.|Tu navegador recibe un identificador anónimo que se guarda cifrado y solo sirve para los límites contra abusos.|La dirección IP se guarda cifrada y se borra a las 24 horas.|Esta versión no recibe fotos.|El folio oficial se publica, porque es la prueba de que se reportó a la autoridad.",
+    "draft": "Borrador. El aviso de privacidad completo, con el responsable y los medios de contacto, se publica antes del lanzamiento."
+  },
+  "share": { "activeReports": "{n} reportes activos" },
+  "errors": {
+    "no_geolocation": "No pudimos obtener tu ubicación. Toca tu zona en el mapa.",
+    "outside_area": "Ese punto está fuera del área. Toca una zona dentro de las ciudades.",
+    "bad_location": "Ubicación no válida.",
+    "bad_state": "Elige una opción de la lista.",
+    "limit_daily": "Ya hiciste 3 reportes hoy desde este navegador. Puedes confirmar los de otros con \"A mí también\".",
+    "limit_zone": "Ya reportaste este servicio en esta zona hoy.",
+    "limit_ip": "Demasiados envíos seguidos. Intenta en un rato.",
+    "already_done": "Ya lo habías marcado.",
+    "own_report": "Es tu propio reporte.",
+    "folio_exists": "Este reporte ya tiene folio.",
+    "bad_folio": "El folio solo lleva letras, números o guiones.",
+    "event_not_allowed": "Esa acción no aplica a este reporte.",
+    "bot_check_failed": "No pasó la verificación antibots. Intenta de nuevo.",
+    "bad_browser": "No pudimos identificar este navegador. Recarga la página.",
+    "bad_json": "Algo salió mal al enviar. Intenta de nuevo.",
+    "not_found": "No encontramos ese reporte.",
+    "server_error": "Algo salió mal. Intenta de nuevo."
+  }
+}

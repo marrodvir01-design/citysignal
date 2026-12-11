@@ -1,0 +1,23 @@
+{
+  "id": "laredo-tx",
+  "name": "Laredo, TX",
+  "country": "US",
+  "defaultLocale": "en",
+  "timezone": "America/Chicago",
+  "agencies": {
+    "agua": null,
+    "drenaje": null,
+    "luz": null
+  },
+  "folioLabel": null,
+  "officialChannels": [],
+  "boundaryNote": "Approximate boundary. The river line is hand-drawn and must be replaced with official limits.",
+  "boundary": {
+    "type": "Polygon",
+    "coordinates": [[
+      [-99.62, 27.7], [-99.38, 27.7], [-99.38, 27.36], [-99.47, 27.36], [-99.48, 27.4],
+      [-99.47, 27.43], [-99.475, 27.46], [-99.49, 27.485], [-99.507, 27.5], [-99.515, 27.52],
+      [-99.53, 27.56], [-99.535, 27.598], [-99.555, 27.62], [-99.62, 27.7]
+    ]]
+  }
+}

@@ -1,0 +1,305 @@
+// CitySignal API, a Cloudflare Worker backed by D1.
+// The web app in /dist is served as static assets by the same Worker.
+// SPDX-License-Identifier: AGPL-3.0-only
+
+import { latLngToCell, cellToLatLng } from 'h3-js';
+import bundle from '../../dist/config/bundle.json';
+import { cityForPoint } from '../../shared/geo.js';
+import { DEFAULT_RULES, daysOpen, shouldResolve } from '../../shared/semaforo.js';
+import { checkBrowserLimits, cleanFolio, eventAllowed, findState } from '../../shared/reports.js';
+
+const { instance, cities, services } = bundle;
+const RULES = { ...DEFAULT_RULES, ...instance.rules };
+const LIMITS = instance.limits;
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
+    try {
+      return await route(request, env, url);
+    } catch (err) {
+      if (err instanceof ApiError) return json({ error: err.code }, err.status);
+      console.error(err);
+      return json({ error: 'server_error' }, 500);
+    }
+  },
+};
+
+async function route(request, env, url) {
+  const parts = url.pathname.split('/').filter(Boolean); // ['api', ...]
+  const method = request.method;
+
+  if (parts[1] === 'health') return json({ ok: true });
+
+  if (parts[1] === 'reports' && parts.length === 2) {
+    if (method === 'GET') return json(await listReports(env, url.searchParams.get('scope')));
+    if (method === 'POST') return json(await createReport(request, env), 201);
+  }
+  if (parts[1] === 'reports' && parts.length === 3 && method === 'GET') {
+    return json(await getReport(env, parts[2]));
+  }
+  if (parts[1] === 'reports' && parts[3] === 'events' && method === 'POST') {
+    return json(await addEvent(request, env, parts[2]), 201);
+  }
+  if (parts[1] === 'export.csv' && method === 'GET') return exportCsv(env);
+
+  throw new ApiError('not_found', 404);
+}
+
+// ---------- reads ----------
+
+const REPORT_COLUMNS = `r.*,
+  (SELECT COUNT(DISTINCT e.navegador) FROM eventos e WHERE e.reporte = r.id AND e.tipo = 'metoo') AS confirmaciones,
+  (SELECT COUNT(DISTINCT e.navegador) FROM eventos e WHERE e.reporte = r.id AND e.tipo = 'still_broken') AS sigue_igual,
+  (SELECT MAX(e.fecha) FROM eventos e WHERE e.reporte = r.id AND e.tipo = 'agency_resolved') AS dependencia_resuelto`;
+
+async function listReports(env, scope) {
+  if (scope === 'all') {
+    const { results } = await env.DB.prepare(`SELECT ${REPORT_COLUMNS} FROM reportes r ORDER BY r.fecha DESC`).all();
+    return { reports: results.map(toReport), now: Date.now() };
+  }
+  // The map needs recent reports plus every problem that is still open.
+  const since = Date.now() - 90 * DAY;
+  const { results } = await env.DB.prepare(
+    `SELECT ${REPORT_COLUMNS} FROM reportes r
+     WHERE r.fecha >= ?1 OR (r.tipo = 'problem' AND r.resuelto IS NULL)
+     ORDER BY r.fecha DESC`,
+  )
+    .bind(since)
+    .all();
+  return { reports: results.map(toReport), now: Date.now() };
+}
+
+async function getReport(env, id) {
+  const row = await env.DB.prepare(`SELECT ${REPORT_COLUMNS} FROM reportes r WHERE r.id = ?1`).bind(id).first();
+  if (!row) throw new ApiError('not_found', 404);
+  const { results } = await env.DB.prepare(
+    `SELECT tipo, fecha, dato FROM eventos WHERE reporte = ?1 ORDER BY fecha ASC, id ASC`,
+  )
+    .bind(id)
+    .all();
+  return {
+    ...toReport(row),
+    events: results.map((e) => ({ type: e.tipo, at: e.fecha, value: e.dato || undefined })),
+  };
+}
+
+function toReport(row) {
+  return {
+    id: row.id,
+    city: row.ciudad,
+    service: row.servicio,
+    state: row.estado,
+    type: row.tipo,
+    zone: row.zona,
+    createdAt: row.fecha,
+    folio: row.folio,
+    agency: row.dependencia,
+    resolvedAt: row.resuelto,
+    confirmations: row.confirmaciones || 0,
+    stillBroken: row.sigue_igual || 0,
+    agencyResolvedAt: row.dependencia_resuelto || null,
+  };
+}
+
+// ---------- writes ----------
+
+async function createReport(request, env) {
+  const body = await readJson(request);
+  await verifyHuman(request, env, body.turnstileToken);
+  await limitIp(request, env);
+
+  const lat = Number(body.lat);
+  const lng = Number(body.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) throw new ApiError('bad_location');
+  const state = findState(services, body.service, body.state);
+  if (!state) throw new ApiError('bad_state');
+  const city = cityForPoint([lng, lat], cities);
+  if (!city) throw new ApiError('outside_area');
+
+  const zone = latLngToCell(lat, lng, instance.h3Resolution);
+  const browser = await hashBrowser(env, body.browserId);
+  const now = Date.now();
+
+  const { results: mine } = await env.DB.prepare(
+    `SELECT servicio AS service, zona AS zone FROM reportes WHERE navegador = ?1 AND fecha >= ?2`,
+  )
+    .bind(browser, now - DAY)
+    .all();
+  const limitError = checkBrowserLimits(mine, { service: body.service, zone }, LIMITS);
+  if (limitError) throw new ApiError(limitError, 429);
+
+  const id = newId();
+  const agency = cities.find((c) => c.id === city).agencies?.[body.service] || null;
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO reportes (id, ciudad, servicio, estado, tipo, zona, fecha, dependencia, navegador)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`,
+    ).bind(id, city, body.service, state.id, state.type, zone, now, agency, browser),
+    env.DB.prepare(`INSERT INTO eventos (reporte, tipo, fecha, navegador) VALUES (?1, 'created', ?2, ?3)`).bind(
+      id,
+      now,
+      browser,
+    ),
+  ]);
+  return getReport(env, id);
+}
+
+async function addEvent(request, env, id) {
+  const body = await readJson(request);
+  await limitIp(request, env);
+  const row = await env.DB.prepare(`SELECT * FROM reportes WHERE id = ?1`).bind(id).first();
+  if (!row) throw new ApiError('not_found', 404);
+  const report = { type: row.tipo, resolvedAt: row.resuelto };
+  const type = body.type;
+  if (!eventAllowed(report, type)) throw new ApiError('event_not_allowed');
+
+  const browser = await hashBrowser(env, body.browserId);
+  const now = Date.now();
+  const repeated = await env.DB.prepare(
+    `SELECT 1 FROM eventos WHERE reporte = ?1 AND tipo = ?2 AND navegador = ?3 LIMIT 1`,
+  )
+    .bind(id, type, browser)
+    .first();
+  if (repeated) throw new ApiError('already_done', 409);
+  if (type === 'metoo' && browser === row.navegador) throw new ApiError('own_report', 409);
+
+  let value = null;
+  const statements = [];
+  if (type === 'folio') {
+    if (row.folio) throw new ApiError('folio_exists', 409);
+    value = cleanFolio(body.value);
+    if (!value) throw new ApiError('bad_folio');
+    statements.push(env.DB.prepare(`UPDATE reportes SET folio = ?1 WHERE id = ?2`).bind(value, id));
+  }
+  statements.unshift(
+    env.DB.prepare(`INSERT INTO eventos (reporte, tipo, fecha, navegador, dato) VALUES (?1, ?2, ?3, ?4, ?5)`).bind(
+      id,
+      type,
+      now,
+      browser,
+      value,
+    ),
+  );
+  await env.DB.batch(statements);
+
+  if (type === 'resolved') {
+    const { results } = await env.DB.prepare(
+      `SELECT DISTINCT navegador FROM eventos WHERE reporte = ?1 AND tipo = 'resolved'`,
+    )
+      .bind(id)
+      .all();
+    if (shouldResolve(results.map((r) => r.navegador), row.navegador, RULES)) {
+      await env.DB.prepare(`UPDATE reportes SET resuelto = ?1 WHERE id = ?2 AND resuelto IS NULL`).bind(now, id).run();
+    }
+  }
+  return getReport(env, id);
+}
+
+// ---------- export ----------
+
+async function exportCsv(env) {
+  const { reports, now } = await listReports(env, 'all');
+  const header = [
+    'id', 'city', 'service', 'state', 'type', 'zone', 'zone_lat', 'zone_lng', 'created_utc',
+    'folio', 'agency', 'resolved_utc', 'confirmations', 'days_open',
+  ];
+  const lines = [header.join(',')];
+  for (const r of reports) {
+    const [lat, lng] = cellToLatLng(r.zone);
+    lines.push(
+      [
+        r.id, r.city, r.service, r.state, r.type, r.zone, lat.toFixed(4), lng.toFixed(4),
+        new Date(r.createdAt).toISOString(), r.folio || '', r.agency || '',
+        r.resolvedAt ? new Date(r.resolvedAt).toISOString() : '', r.confirmations,
+        r.type === 'positive' ? '' : daysOpen(r, now),
+      ]
+        .map(csvCell)
+        .join(','),
+    );
+  }
+  return new Response(lines.join('\n') + '\n', {
+    headers: {
+      'content-type': 'text/csv; charset=utf-8',
+      'content-disposition': `attachment; filename="${instance.id}-reports.csv"`,
+    },
+  });
+}
+
+function csvCell(value) {
+  const text = String(value ?? '');
+  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+// ---------- protection ----------
+
+async function verifyHuman(request, env, token) {
+  if (!env.TURNSTILE_SECRET) return; // bot check is off until a Turnstile secret is configured
+  const form = new FormData();
+  form.append('secret', env.TURNSTILE_SECRET);
+  form.append('response', String(token || ''));
+  const ip = request.headers.get('CF-Connecting-IP');
+  if (ip) form.append('remoteip', ip);
+  const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', { method: 'POST', body: form });
+  const outcome = await res.json();
+  if (!outcome.success) throw new ApiError('bot_check_failed', 403);
+}
+
+async function limitIp(request, env) {
+  const ip = request.headers.get('CF-Connecting-IP') || 'local';
+  const hashed = await hash(env, `ip:${ip}`);
+  const now = Date.now();
+  await env.DB.prepare(`DELETE FROM limites_ip WHERE fecha < ?1`).bind(now - DAY).run();
+  const { n } = await env.DB.prepare(`SELECT COUNT(*) AS n FROM limites_ip WHERE ip = ?1 AND fecha >= ?2`)
+    .bind(hashed, now - HOUR)
+    .first();
+  if (n >= LIMITS.requestsPerIpPerHour) throw new ApiError('limit_ip', 429);
+  await env.DB.prepare(`INSERT INTO limites_ip (ip, fecha) VALUES (?1, ?2)`).bind(hashed, now).run();
+}
+
+async function hashBrowser(env, browserId) {
+  const id = String(browserId || '');
+  if (!/^[A-Za-z0-9-]{16,64}$/.test(id)) throw new ApiError('bad_browser');
+  return hash(env, `browser:${id}`);
+}
+
+async function hash(env, value) {
+  const salt = env.HASH_SALT || 'citysignal-dev-salt';
+  const data = new TextEncoder().encode(`${salt}:${value}`);
+  const digest = await crypto.subtle.digest('SHA-256', data);
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+// ---------- helpers ----------
+
+class ApiError extends Error {
+  constructor(code, status = 400) {
+    super(code);
+    this.code = code;
+    this.status = status;
+  }
+}
+
+async function readJson(request) {
+  try {
+    return await request.json();
+  } catch {
+    throw new ApiError('bad_json');
+  }
+}
+
+function json(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+  });
+}
+
+function newId() {
+  const alphabet = 'abcdefghijkmnpqrstuvwxyz23456789';
+  const bytes = crypto.getRandomValues(new Uint8Array(10));
+  return [...bytes].map((b) => alphabet[b % alphabet.length]).join('');
+}
