@@ -15,8 +15,8 @@ run_worker_first = ["/api/*"]
 [[d1_databases]]
 binding = "DB"
 database_name = "citysignal"
-# Replace with the real id from `wrangler d1 create citysignal` before deploying.
-database_id = "00000000-0000-0000-0000-000000000000"
+# D1 database "citysignal" in the maintainer's Cloudflare account. Forks: replace with your own id from `wrangler d1 create citysignal`.
+database_id = "0ac8fce2-ecdf-4d4a-8011-461ee7f36d48"
 
 # Optional secrets for production (set with `wrangler secret put`):
 #   HASH_SALT         random string used to hash browser ids and IPs
