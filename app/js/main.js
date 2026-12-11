@@ -384,8 +384,9 @@ async function sendEvent(id, type, value) {
 
 function startReport() {
   location.hash = '#/';
-  app.flow = { step: 'location' };
+  app.flow = { step: 'locating' };
   renderFlow();
+  locate();
 }
 
 function cancelFlow() {
@@ -400,20 +401,35 @@ function renderFlow() {
     el(
       'div',
       { class: 'flow-head' },
-      el('span', { class: 'muted small' }, t('report.step', { n: stepNo, total: 3 })),
+      el('span', { class: 'muted small' }, t('report.step', { n: stepNo, total: 2 })),
       el('h2', {}, title),
     );
   const cancel = el('button', { class: 'btn btn-link', onclick: cancelFlow }, t('report.cancel'));
 
+  if (flow.step === 'locating') {
+    openSheet(
+      el(
+        'div',
+        {},
+        el('h2', {}, `📍 ${t('report.locating')}`),
+        el('p', { class: 'muted' }, t('report.zoneOnly')),
+        cancel,
+      ),
+      { modal: false, onClose: cancelFlow },
+    );
+    return;
+  }
+
+  // Only shown when the location could not be read: ask to turn it on, and let them tap the map instead.
   if (flow.step === 'location') {
     openSheet(
       el(
         'div',
         {},
-        header(1, t('report.whereTitle')),
-        el('button', { class: 'btn btn-primary btn-big', onclick: useMyLocation }, `📍 ${t('report.useLocation')}`),
+        el('h2', {}, flow.outside ? t('report.outsideTitle') : t('report.enableTitle')),
+        el('p', {}, flow.outside ? t('errors.outside_area') : t('report.enableText')),
+        flow.outside ? null : el('button', { class: 'btn btn-primary btn-big', onclick: retryLocation }, t('report.tryAgain')),
         el('p', { class: 'muted' }, t('report.orTapMap')),
-        flow.error ? el('p', { class: 'error' }, flow.error) : null,
         cancel,
       ),
       { modal: false, onClose: cancelFlow },
@@ -426,8 +442,8 @@ function renderFlow() {
       el(
         'div',
         {},
-        header(2, t('report.whatTitle')),
-        el('p', { class: 'muted' }, t('report.inCity', { city: t(`cities.${flow.city}`) })),
+        header(1, t('report.whatTitle')),
+        el('p', { class: 'muted' }, `📍 ${t('report.inCity', { city: t(`cities.${flow.city}`) })}`),
         el(
           'div',
           { class: 'grid' },
@@ -447,7 +463,6 @@ function renderFlow() {
             ),
           ),
         ),
-        el('button', { class: 'btn btn-link', onclick: () => ((flow.step = 'location'), renderFlow()) }, t('report.back')),
         cancel,
       ),
       { onClose: cancelFlow },
@@ -461,7 +476,7 @@ function renderFlow() {
       el(
         'div',
         {},
-        header(2, `${service.icon} ${t(`services.${service.id}`)}`),
+        header(1, `${service.icon} ${t(`services.${service.id}`)}`),
         el(
           'div',
           { class: 'stack' },
@@ -501,7 +516,7 @@ function renderFlow() {
       el(
         'div',
         {},
-        header(3, t('report.doneTitle')),
+        header(2, t('report.doneTitle')),
         el('p', {}, t('report.doneText')),
         report.type === 'positive'
           ? null
@@ -538,30 +553,36 @@ function renderFlow() {
   }
 }
 
-function useMyLocation() {
-  if (!navigator.geolocation) {
-    app.flow.error = t('errors.no_geolocation');
+/** Reads the device location as soon as a report starts, so nobody has to type an address. */
+function locate() {
+  const fail = () => {
+    if (!app.flow) return;
+    Object.assign(app.flow, { step: 'location', outside: false });
     renderFlow();
-    return;
-  }
+  };
+  if (!navigator.geolocation) return fail();
   navigator.geolocation.getCurrentPosition(
     (pos) => {
+      if (!app.flow || !['locating', 'location'].includes(app.flow.step)) return;
       const point = [pos.coords.longitude, pos.coords.latitude];
       app.map?.flyTo({ center: point, zoom: 14 });
       choosePoint(point);
     },
-    () => {
-      app.flow.error = t('errors.no_geolocation');
-      renderFlow();
-    },
-    { enableHighAccuracy: true, timeout: 10000 },
+    fail,
+    { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
   );
+}
+
+function retryLocation() {
+  app.flow.step = 'locating';
+  renderFlow();
+  locate();
 }
 
 function choosePoint(lngLat) {
   const city = cityForPoint(lngLat, app.bundle.cities);
   if (!city) {
-    app.flow.error = t('errors.outside_area');
+    Object.assign(app.flow, { step: 'location', outside: true });
     showPick(null);
     renderFlow();
     return;
