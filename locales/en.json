@@ -111,6 +111,7 @@
     "statusOpen": "Open: {days} days",
     "statusExpiredStatus": "No longer counts on the map: 72 hours passed or someone reported the service is back",
     "statusExpiredProblem": "No longer counts on the map: nobody confirmed it within 14 days",
+    "statusExpiredMonth": "No longer counts on the map: a month has passed since the report. It stays saved here with its date and ticket number.",
     "since": "{state} since {date} ({days} days).",
     "folio": "{label} ticket: {folio}.",
     "officialTicket": "Official",

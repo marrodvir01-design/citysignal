@@ -111,6 +111,7 @@
     "statusOpen": "Abierto: {days} días",
     "statusExpiredStatus": "Ya no cuenta en el mapa: pasaron 72 horas o alguien reportó que ya hay servicio",
     "statusExpiredProblem": "Ya no cuenta en el mapa: nadie lo confirmó en 14 días",
+    "statusExpiredMonth": "Ya no cuenta en el mapa: pasó un mes desde el reporte. Sigue guardado aquí con su fecha y folio.",
     "since": "{state} desde el {date} ({days} días).",
     "folio": "Folio {label}: {folio}.",
     "officialTicket": "oficial",

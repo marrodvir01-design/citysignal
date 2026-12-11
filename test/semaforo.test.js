@@ -42,10 +42,14 @@ test('zone colors follow the plan thresholds', () => {
   assert.equal(zoneColor([], now), 'none');
 });
 
-test('a confirmed problem open 30 days or more turns the zone red on its own', () => {
-  const leak = report({ type: 'problem', state: 'fuga', createdAt: now - 30 * DAY, folio: '1234' });
-  assert.equal(zoneColor([leak], now), 'red');
-  assert.equal(zoneColor([{ ...leak, createdAt: now - 29 * DAY }], now), 'none');
+test('every report stops counting on the map after a month, even with a folio', () => {
+  const leak = (days) =>
+    report({ type: 'problem', state: 'fuga', createdAt: now - days * DAY, folio: '1234' });
+  assert.equal(isActive(leak(29), now), true);
+  assert.equal(isActive(leak(30), now), false);
+  const zone = [1, 2, 3, 4, 5].map(() => leak(29));
+  assert.equal(zoneColor(zone, now), 'red');
+  assert.equal(zoneColor(zone.map((r) => ({ ...r, createdAt: now - 31 * DAY })), now), 'none');
 });
 
 test('green when most recent reports say the service is back, or something was fixed lately', () => {

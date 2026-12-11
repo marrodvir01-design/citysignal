@@ -11,6 +11,7 @@ import {
   filterByService,
   groupByZone,
   isActive,
+  isTooOld,
   isConfirmed,
   zoneColors,
 } from '../shared/semaforo.js';
@@ -741,6 +742,7 @@ async function reportPage(id) {
   if (report.type === 'positive') status = t('detail.statusPositive');
   else if (report.resolvedAt) status = t('detail.statusResolved', { date: date(report.resolvedAt), days });
   else if (active) status = t('detail.statusOpen', { days });
+  else if (isTooOld(report, now, app.rules)) status = t('detail.statusExpiredMonth');
   else status = report.type === 'status' ? t('detail.statusExpiredStatus') : t('detail.statusExpiredProblem');
 
   const summary = [];

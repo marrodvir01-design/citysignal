@@ -12,7 +12,7 @@ export const DEFAULT_RULES = {
   resolveVotesNeeded: 2,
   redMinActive: 5,
   yellowMinActive: 2,
-  redOpenDays: 30,
+  reportMaxDays: 30,
   greenWindowDays: 30,
   cityRedShare: 0.1,
 };
@@ -36,8 +36,14 @@ export function isClosedByPositive(report, sameZoneService) {
   );
 }
 
+/** Every report stops counting on the map after reportMaxDays (one month). It stays in the history. */
+export function isTooOld(report, now, rules = DEFAULT_RULES) {
+  return now - report.createdAt >= rules.reportMaxDays * DAY;
+}
+
 export function isActive(report, now, sameZoneService = [], rules = DEFAULT_RULES) {
   if (report.type === 'positive') return false;
+  if (isTooOld(report, now, rules)) return false;
   if (report.resolvedAt) return false;
   if (report.type === 'status') {
     if (now - report.createdAt >= rules.statusHours * HOUR) return false;
@@ -84,12 +90,10 @@ export function activeReports(zoneReports, now, rules = DEFAULT_RULES) {
  * Color of one zone: 'red' | 'yellow' | 'green' | 'none'.
  * zoneReports must already be filtered to the service being shown.
  */
-export function zoneColor(zoneReports, now, rules = DEFAULT_RULES) {
+export function zoneColor(allZoneReports, now, rules = DEFAULT_RULES) {
+  const zoneReports = allZoneReports.filter((r) => !isTooOld(r, now, rules));
   const active = activeReports(zoneReports, now, rules);
-  const longOpen = active.some(
-    (r) => r.type === 'problem' && isConfirmed(r, rules) && now - r.createdAt >= rules.redOpenDays * DAY,
-  );
-  if (active.length >= rules.redMinActive || longOpen) return 'red';
+  if (active.length >= rules.redMinActive) return 'red';
   if (active.length >= rules.yellowMinActive) return 'yellow';
 
   // Green: most recent reports say the service is back...
