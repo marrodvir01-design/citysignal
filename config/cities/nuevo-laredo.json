@@ -7,16 +7,74 @@
   "agencies": {
     "agua": "COMAPA",
     "drenaje": "COMAPA",
-    "luz": null
+    "luz": "CFE"
   },
   "folioLabel": "072",
   "officialChannels": [
     {
-      "services": ["agua", "drenaje", "luz"],
-      "name": "072",
-      "text": {
-        "es": "Llama al 072. El reporte queda registrado en SIGA y te dan un folio; agrégalo a tu reporte aquí.",
-        "en": "Call 072. The report is logged in SIGA and you get a ticket number; add it to your report here."
+      "services": [
+        "agua",
+        "drenaje"
+      ],
+      "name": "072 (CIGA)",
+      "folioLabel": "072",
+      "phone": "072",
+      "web": "https://072.mx",
+      "steps": {
+        "es": [
+          "Llama al 072 o entra a 072.mx y elige Fuga de agua, Desazolve u Otro.",
+          "Da tus datos y dónde es el problema.",
+          "Guarda el folio que te dan y agrégalo a tu reporte aquí."
+        ],
+        "en": [
+          "Call 072 or go to 072.mx and choose Fuga de agua (leak), Desazolve (drain) or Otro (other).",
+          "Give your details and where the problem is.",
+          "Keep the ticket number they give you and add it to your report here."
+        ]
+      },
+      "needs": {
+        "es": [
+          "Nombre, fecha de nacimiento y celular",
+          "Colonia, calle y número",
+          "Entre qué calles queda, y una referencia"
+        ],
+        "en": [
+          "Name, date of birth and cell phone",
+          "Neighborhood (colonia), street and number",
+          "The cross streets, and a landmark"
+        ]
+      }
+    },
+    {
+      "services": [
+        "luz"
+      ],
+      "name": "CFE 071",
+      "folioLabel": "CFE",
+      "phone": "071",
+      "steps": {
+        "es": [
+          "Antes, revisa que tu interruptor esté encendido y los fusibles bien.",
+          "Llama al 071. Atiende las 24 horas.",
+          "Guarda el folio que te dan y agrégalo a tu reporte aquí."
+        ],
+        "en": [
+          "First, check that your breaker is on and the fuses are fine.",
+          "Call 071. It's open 24 hours.",
+          "Keep the ticket number they give you and add it to your report here."
+        ]
+      },
+      "needs": {
+        "es": [
+          "Número de servicio, arriba a la derecha de tu recibo de luz",
+          "Dirección completa: calle, entre calles, colonia y código postal",
+          "Tu teléfono"
+        ],
+        "en": [
+          "Service number, at the top right of your power bill",
+          "Full address: street, cross streets, neighborhood and ZIP code",
+          "Your phone number"
+        ]
       }
     }
   ],

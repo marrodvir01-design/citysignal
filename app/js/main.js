@@ -507,6 +507,8 @@ function renderFlow() {
   if (flow.step === 'done') {
     const report = flow.report;
     const city = cityById(report.city);
+    const channel = report.type === 'positive' ? null : channelFor(report.city, report.service);
+    const folioName = channel ? channel.folioLabel ?? city.folioLabel : city.folioLabel;
     const folioInput = el('input', {
       id: 'folio',
       inputmode: 'text',
@@ -520,6 +522,7 @@ function renderFlow() {
         {},
         header(2, t('report.doneTitle')),
         el('p', {}, t('report.doneText')),
+        channel ? el('section', { class: 'card' }, el('h3', {}, t('report.reportOfficially')), channelCard(channel)) : null,
         report.type === 'positive'
           ? null
           : el(
@@ -536,7 +539,7 @@ function renderFlow() {
               el(
                 'label',
                 { for: 'folio' },
-                city.folioLabel ? t('report.folioLabel', { label: city.folioLabel }) : t('report.folioLabelGeneric'),
+                folioName ? t('report.folioLabel', { label: folioName }) : t('report.folioLabelGeneric'),
               ),
               report.folio
                 ? el('p', { class: 'ok' }, t('report.folioSaved', { folio: report.folio }))
@@ -608,6 +611,7 @@ function choosePoint(lngLat) {
     renderFlow();
     return;
   }
+  app.lastCity = city;
   Object.assign(app.flow, { point: lngLat, city, step: 'service', error: null });
   showPick(lngLat);
   renderFlow();
@@ -925,8 +929,33 @@ function number(value, label) {
   return el('div', { class: 'number' }, el('strong', {}, String(value)), el('span', { class: 'muted small' }, label));
 }
 
+/** Who to call and what to have at hand, for one official channel. */
+function channelCard(ch) {
+  const list = (items) => (Array.isArray(items) ? items : []);
+  return el(
+    'div',
+    { class: 'channel' },
+    el('strong', {}, ch.name),
+    el('div', { class: 'inline' },
+      ch.phone ? el('a', { class: 'btn btn-primary', href: `tel:${ch.phone}` }, `📞 ${t('official.call', { phone: ch.phoneLabel || ch.phone })}`) : null,
+      ch.web ? el('a', { class: 'btn', href: ch.web, target: '_blank', rel: 'noopener' }, t('official.online')) : null,
+    ),
+    el('ol', {}, list(pick(ch.steps)).map((step) => el('li', {}, step))),
+    list(pick(ch.needs)).length
+      ? el('div', {}, el('span', { class: 'muted small' }, t('official.needs')), el('ul', {}, list(pick(ch.needs)).map((n) => el('li', {}, n))))
+      : null,
+  );
+}
+
+function channelFor(cityId, serviceId) {
+  const city = cityById(cityId);
+  return city?.officialChannels.find((ch) => ch.services.includes(serviceId)) || null;
+}
+
 async function officialPage() {
-  const blocks = app.bundle.cities.map((city) =>
+  const myCity = app.lastCity;
+  const cities = [...app.bundle.cities].sort((a, b) => (b.id === myCity) - (a.id === myCity));
+  const blocks = cities.map((city) =>
     el(
       'section',
       { class: 'card' },
@@ -942,7 +971,7 @@ async function officialPage() {
             el('strong', {}, `${s.icon} ${t(`services.${s.id}`)}`),
             el('span', {}, `${t('official.agency')}: ${city.agencies?.[s.id] || t('official.pending')}`),
             channels.length
-              ? channels.map((ch) => el('span', {}, `${ch.name}: ${pick(ch.text)}`))
+              ? channels.map(channelCard)
               : el('span', { class: 'muted' }, t('official.channelPending')),
           );
         }),

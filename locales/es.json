@@ -94,6 +94,7 @@
     "back": "Atrás",
     "doneTitle": "¡Listo!",
     "doneText": "Tu reporte ya está en el mapa.",
+    "reportOfficially": "Repórtalo también oficialmente",
     "folioLabel": "Folio del {label} (opcional)",
     "folioLabelGeneric": "Número de reporte oficial (opcional)",
     "folioSaved": "Folio guardado: {folio}",
@@ -144,7 +145,10 @@
     "explain": "Reportar aquí no sustituye el reporte oficial. Repórtalo también con la dependencia y agrega el folio a tu reporte.",
     "agency": "Dependencia",
     "pending": "Por confirmar",
-    "channelPending": "Canal oficial por confirmar."
+    "channelPending": "Canal oficial por confirmar.",
+    "call": "Llamar al {phone}",
+    "online": "Reportar en línea",
+    "needs": "Ten a la mano:"
   },
   "privacy": {
     "intro": "Lo público es la falla y la zona, nunca la persona ni su casa.",

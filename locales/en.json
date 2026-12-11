@@ -94,6 +94,7 @@
     "back": "Back",
     "doneTitle": "Done!",
     "doneText": "Your report is on the map.",
+    "reportOfficially": "Also report it officially",
     "folioLabel": "{label} ticket number (optional)",
     "folioLabelGeneric": "Official ticket number (optional)",
     "folioSaved": "Ticket number saved: {folio}",
@@ -144,7 +145,10 @@
     "explain": "Reporting here does not replace the official report. Report it to the agency too and add the ticket number to your report.",
     "agency": "Agency",
     "pending": "To be confirmed",
-    "channelPending": "Official channel to be confirmed."
+    "channelPending": "Official channel to be confirmed.",
+    "call": "Call {phone}",
+    "online": "Report online",
+    "needs": "Have this at hand:"
   },
   "privacy": {
     "intro": "What is public is the failure and the area, never the person or their home.",

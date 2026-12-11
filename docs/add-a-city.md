@@ -8,7 +8,7 @@ Cities, services and texts live in configuration files. Adding a city needs no c
    - `id`, `name`, `country`, `defaultLocale`, `timezone` (an IANA name such as `America/Mexico_City`).
    - `agencies`: who handles each service (`null` when unknown).
    - `folioLabel`: the name of the official ticket number (for example `072`), or `null`.
-   - `officialChannels`: how to report to the authorities, with a text per language.
+   - `officialChannels`: how to report to the authorities. Each channel lists its `services`, a `name`, an optional `phone` (with `phoneLabel` for display) and `web` link, the `folioLabel` of its ticket number, and per language a few `steps` and the `needs` people should have at hand.
    - `boundary`: a GeoJSON polygon of the city, as `[longitude, latitude]` pairs.
 2. Add the city id to `cities` in `config/instance.json`, and set `name`, `map.center` and `map.zoom` for your instance.
 3. Add the city name under `cities` in every file in `locales/`.
@@ -28,7 +28,7 @@ Ciudades, servicios y textos viven en archivos de configuración. Agregar una ci
    - `id`, `name`, `country`, `defaultLocale`, `timezone` (un nombre IANA como `America/Mexico_City`).
    - `agencies`: quién atiende cada servicio (`null` si no se sabe).
    - `folioLabel`: el nombre del número de reporte oficial (por ejemplo `072`), o `null`.
-   - `officialChannels`: cómo reportar a la autoridad, con un texto por idioma.
+   - `officialChannels`: cómo reportar a la autoridad. Cada canal lleva sus `services`, un `name`, un `phone` opcional (con `phoneLabel` para mostrarlo) y un enlace `web`, el `folioLabel` de su folio y, por idioma, unos cuantos `steps` y los `needs` que la gente debe tener a la mano.
    - `boundary`: un polígono GeoJSON de la ciudad, en pares `[longitud, latitud]`.
 2. Agrega el id de la ciudad a `cities` en `config/instance.json`, y ajusta `name`, `map.center` y `map.zoom` de tu instancia.
 3. Agrega el nombre de la ciudad en `cities` de cada archivo en `locales/`.

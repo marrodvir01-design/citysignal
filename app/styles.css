@@ -109,3 +109,6 @@ th, td { text-align: left; padding: 0.4rem 0.3rem; border-bottom: 1px solid var(
 .howto ol { margin: 0.3rem 0 0; padding-left: 1.3rem; }
 .howto li { margin: 0.25rem 0; }
 .howto-more summary { cursor: pointer; color: var(--muted); margin: 0.4rem 0; }
+.channel { display: flex; flex-direction: column; gap: 0.4rem; }
+.channel ol, .channel ul { margin: 0.2rem 0; padding-left: 1.3rem; }
+.channel li { margin: 0.2rem 0; }
