@@ -105,3 +105,7 @@ th, td { text-align: left; padding: 0.4rem 0.3rem; border-bottom: 1px solid var(
 .menu-item { display: block; width: 100%; text-align: left; padding: 0.9rem 0.3rem; border: 0; border-bottom: 1px solid var(--line); background: none; font: inherit; font-size: 1.05rem; color: var(--ink); text-decoration: none; cursor: pointer; }
 .toast { position: fixed; left: 50%; bottom: 1.5rem; transform: translateX(-50%); background: var(--ink); color: #fff; padding: 0.7rem 1rem; border-radius: 12px; z-index: 30; max-width: 90vw; }
 [hidden] { display: none !important; }
+.howto { margin: 0.6rem 0; }
+.howto ol { margin: 0.3rem 0 0; padding-left: 1.3rem; }
+.howto li { margin: 0.25rem 0; }
+.howto-more summary { cursor: pointer; color: var(--muted); margin: 0.4rem 0; }

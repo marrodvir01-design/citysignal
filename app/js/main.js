@@ -428,6 +428,7 @@ function renderFlow() {
         {},
         el('h2', {}, flow.outside ? t('report.outsideTitle') : t('report.enableTitle')),
         el('p', {}, flow.outside ? t('errors.outside_area') : t('report.enableText')),
+        flow.outside ? null : enableLocationSteps(),
         flow.outside ? null : el('button', { class: 'btn btn-primary btn-big', onclick: retryLocation }, t('report.tryAgain')),
         el('p', { class: 'muted' }, t('report.orTapMap')),
         cancel,
@@ -570,6 +571,25 @@ function locate() {
     },
     fail,
     { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
+  );
+}
+
+/** Steps to turn on location, for this device first and the others behind "Another device?". */
+function enableLocationSteps() {
+  const ua = navigator.userAgent;
+  const device = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)
+    ? 'iphone'
+    : /Android/.test(ua) ? 'android' : 'computer';
+  const steps = (id) =>
+    el('div', { class: 'howto' },
+      el('strong', {}, t(`report.howTo.${id}.title`)),
+      el('ol', {}, ['1', '2', '3'].map((n) => el('li', {}, t(`report.howTo.${id}.${n}`)))),
+    );
+  const others = ['iphone', 'android', 'computer'].filter((id) => id !== device);
+  return el('div', {},
+    steps(device),
+    el('details', { class: 'howto-more' }, el('summary', {}, t('report.howTo.other')), ...others.map(steps)),
+    el('p', { class: 'muted small' }, t('report.howTo.off')),
   );
 }
 

@@ -63,7 +63,29 @@
     "locating": "Buscando tu ubicación…",
     "zoneOnly": "Solo se guarda la zona, nunca tu casa.",
     "enableTitle": "Activa tu ubicación",
-    "enableText": "Así tu reporte cae solo en el lugar correcto, sin escribir calles. Permite la ubicación cuando el navegador te lo pregunte, o en el candado junto a la dirección de la página.",
+    "enableText": "Así tu reporte cae solo en el lugar correcto, sin escribir calles.",
+    "howTo": {
+      "iphone": {
+        "title": "En iPhone",
+        "1": "Abre Ajustes > Privacidad y seguridad > Localización y actívala.",
+        "2": "En esa misma lista, entra a Sitios web de Safari (o a Chrome, si usas Chrome) y elige \"Al usar la app\".",
+        "3": "Vuelve aquí y toca Intentar de nuevo. Si no funciona, recarga la página."
+      },
+      "android": {
+        "title": "En Android",
+        "1": "Desliza desde arriba de la pantalla y activa Ubicación.",
+        "2": "En Chrome, toca el ícono a la izquierda de la dirección de la página > Permisos > Ubicación > Permitir.",
+        "3": "Vuelve aquí y toca Intentar de nuevo. Si no funciona, recarga la página."
+      },
+      "computer": {
+        "title": "En computadora",
+        "1": "Haz clic en el ícono a la izquierda de la dirección de la página y en Ubicación elige Permitir.",
+        "2": "Si sigue sin funcionar, en Mac abre Ajustes del Sistema > Privacidad y seguridad > Localización y activa tu navegador. En Windows abre Configuración > Privacidad y seguridad > Ubicación y actívala.",
+        "3": "Vuelve aquí y toca Intentar de nuevo. Si no funciona, recarga la página."
+      },
+      "other": "¿Otro dispositivo?",
+      "off": "Si después quieres desactivarla, apágala en el mismo lugar cuando quieras."
+    },
     "tryAgain": "Intentar de nuevo",
     "outsideTitle": "Fuera del área",
     "orTapMap": "Si no puedes, toca tu zona en el mapa. Solo se guarda la zona, nunca tu casa.",

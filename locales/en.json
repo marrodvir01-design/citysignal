@@ -63,7 +63,29 @@
     "locating": "Finding your location…",
     "zoneOnly": "Only the area is saved, never your home.",
     "enableTitle": "Turn on your location",
-    "enableText": "That way your report lands in the right place without typing a street. Allow location when your browser asks, or from the lock icon next to the page address.",
+    "enableText": "That way your report lands in the right place without typing a street.",
+    "howTo": {
+      "iphone": {
+        "title": "On iPhone",
+        "1": "Open Settings > Privacy & Security > Location Services and turn it on.",
+        "2": "In that same list, open Safari Websites (or Chrome, if you use Chrome) and choose \"While Using the App\".",
+        "3": "Come back here and tap Try again. If it doesn't work, reload the page."
+      },
+      "android": {
+        "title": "On Android",
+        "1": "Swipe down from the top of the screen and turn on Location.",
+        "2": "In Chrome, tap the icon to the left of the page address > Permissions > Location > Allow.",
+        "3": "Come back here and tap Try again. If it doesn't work, reload the page."
+      },
+      "computer": {
+        "title": "On a computer",
+        "1": "Click the icon to the left of the page address and set Location to Allow.",
+        "2": "If it still doesn't work, on a Mac open System Settings > Privacy & Security > Location Services and turn on your browser. On Windows open Settings > Privacy & security > Location and turn it on.",
+        "3": "Come back here and tap Try again. If it doesn't work, reload the page."
+      },
+      "other": "Another device?",
+      "off": "If you want to turn it off later, switch it off in the same place anytime."
+    },
     "tryAgain": "Try again",
     "outsideTitle": "Outside the area",
     "orTapMap": "If you can't, tap your area on the map. Only the area is saved, never your home.",
