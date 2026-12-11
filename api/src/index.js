@@ -6,7 +6,7 @@ import { latLngToCell, cellToLatLng } from 'h3-js';
 import bundle from '../../dist/config/bundle.json';
 import { cityForPoint } from '../../shared/geo.js';
 import { DEFAULT_RULES, daysOpen, shouldResolve } from '../../shared/semaforo.js';
-import { checkBrowserLimits, cleanFolio, eventAllowed, findState } from '../../shared/reports.js';
+import { checkBrowserLimits, cleanComment, cleanFolio, eventAllowed, findState } from '../../shared/reports.js';
 
 const { instance, cities, services } = bundle;
 const RULES = { ...DEFAULT_RULES, ...instance.rules };
@@ -43,6 +43,10 @@ async function route(request, env, url) {
   }
   if (parts[1] === 'reports' && parts[3] === 'events' && method === 'POST') {
     return json(await addEvent(request, env, parts[2]), 201);
+  }
+  if (parts[1] === 'zones' && parts[3] === 'comments' && parts.length === 4) {
+    if (method === 'GET') return json(await listComments(env, parts[2]));
+    if (method === 'POST') return json(await addComment(request, env, parts[2]), 201);
   }
   if (parts[1] === 'export.csv' && method === 'GET') return exportCsv(env);
 
@@ -103,6 +107,51 @@ function toReport(row) {
     stillBroken: row.sigue_igual || 0,
     agencyResolvedAt: row.dependencia_resuelto || null,
   };
+}
+
+// ---------- zone comments ----------
+
+/** The city of a zone, or an error when the zone id is not a cell inside the covered area. */
+function zoneCity(zone) {
+  if (!/^[0-9a-f]{15}$/.test(zone)) throw new ApiError('bad_location');
+  let lat, lng;
+  try {
+    [lat, lng] = cellToLatLng(zone);
+  } catch {
+    throw new ApiError('bad_location');
+  }
+  if (latLngToCell(lat, lng, instance.h3Resolution) !== zone) throw new ApiError('bad_location');
+  const city = cityForPoint([lng, lat], cities);
+  if (!city) throw new ApiError('outside_area');
+  return city;
+}
+
+async function listComments(env, zone) {
+  zoneCity(zone);
+  const { results } = await env.DB.prepare(
+    `SELECT id, texto, fecha FROM comentarios WHERE zona = ?1 ORDER BY fecha DESC LIMIT 50`,
+  )
+    .bind(zone)
+    .all();
+  return { comments: results.map((c) => ({ id: c.id, text: c.texto, at: c.fecha })) };
+}
+
+async function addComment(request, env, zone) {
+  const body = await readJson(request);
+  const city = zoneCity(zone);
+  const cleaned = cleanComment(body.text, LIMITS.commentMaxLength);
+  if (cleaned.error) throw new ApiError(cleaned.error);
+  await limitIp(request, env);
+  const browser = await hashBrowser(env, body.browserId);
+  const now = Date.now();
+  const { n } = await env.DB.prepare(`SELECT COUNT(*) AS n FROM comentarios WHERE navegador = ?1 AND fecha >= ?2`)
+    .bind(browser, now - DAY)
+    .first();
+  if (n >= LIMITS.commentsPerBrowserPerDay) throw new ApiError('limit_comments', 429);
+  await env.DB.prepare(`INSERT INTO comentarios (zona, ciudad, texto, fecha, navegador) VALUES (?1, ?2, ?3, ?4, ?5)`)
+    .bind(zone, city, cleaned.text, now, browser)
+    .run();
+  return listComments(env, zone);
 }
 
 // ---------- writes ----------

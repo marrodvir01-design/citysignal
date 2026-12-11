@@ -5,7 +5,7 @@
 import { latLngToCell } from '../vendor/h3-js.es.js';
 import { cityForPoint } from '../shared/geo.js';
 import { DEFAULT_RULES, shouldResolve } from '../shared/semaforo.js';
-import { checkBrowserLimits, cleanFolio, eventAllowed, findState } from '../shared/reports.js';
+import { checkBrowserLimits, cleanComment, cleanFolio, eventAllowed, findState } from '../shared/reports.js';
 import { seedReports } from './demo-data.js';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -82,6 +82,18 @@ class ApiStore {
       method: 'POST',
       body: { type, value, browserId: browserId() },
     });
+  }
+
+  async comments(zone) {
+    return (await this.#request(`api/zones/${encodeURIComponent(zone)}/comments`)).comments;
+  }
+
+  async addComment(zone, text) {
+    const data = await this.#request(`api/zones/${encodeURIComponent(zone)}/comments`, {
+      method: 'POST',
+      body: { text, browserId: browserId() },
+    });
+    return data.comments;
   }
 
   exportUrl() {
@@ -178,6 +190,25 @@ class LocalStore {
     }
     this.#save(reports);
     return this.get(id);
+  }
+
+  async comments(zone) {
+    const all = JSON.parse(localStorage.getItem('citysignal-demo-comments') || '[]');
+    return all.filter((c) => c.zone === zone).sort((a, b) => b.at - a.at).slice(0, 50);
+  }
+
+  async addComment(zone, text) {
+    const { limits } = this.bundle.instance;
+    const cleaned = cleanComment(text, limits.commentMaxLength);
+    if (cleaned.error) throw new StoreError(cleaned.error);
+    const all = JSON.parse(localStorage.getItem('citysignal-demo-comments') || '[]');
+    const now = Date.now();
+    if (all.filter((c) => now - c.at < DAY).length >= limits.commentsPerBrowserPerDay) {
+      throw new StoreError('limit_comments');
+    }
+    all.push({ id: now, zone, text: cleaned.text, at: now });
+    localStorage.setItem('citysignal-demo-comments', JSON.stringify(all));
+    return this.comments(zone);
   }
 
   /** Builds the CSV in the browser, with the same columns as the API export. */

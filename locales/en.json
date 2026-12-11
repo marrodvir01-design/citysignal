@@ -39,7 +39,13 @@
     "empty": "No active reports in this zone.",
     "nameSoon": "The neighborhood name will show here soon.",
     "confirmations": "{n} confirmations",
-    "meToo": "Me too"
+    "meToo": "Me too",
+    "history": "Report history",
+    "comments": "Comments",
+    "commentsLoading": "Loading comments…",
+    "noComments": "No comments yet.",
+    "commentPlaceholder": "Write a short comment about this area",
+    "commentSend": "Comment"
   },
   "events": {
     "created": "Reported",
@@ -173,6 +179,10 @@
     "bad_browser": "We couldn't identify this browser. Reload the page.",
     "bad_json": "Something went wrong while sending. Try again.",
     "not_found": "We couldn't find that report.",
-    "server_error": "Something went wrong. Try again."
+    "server_error": "Something went wrong. Try again.",
+    "comment_empty": "Write a comment.",
+    "comment_too_long": "The comment is too long.",
+    "comment_link": "Comments can't include links.",
+    "limit_comments": "You already left 5 comments today from this browser."
   }
 }

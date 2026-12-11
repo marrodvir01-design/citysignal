@@ -330,8 +330,68 @@ function openZone(zone, cityId) {
       el('p', { class: 'muted' }, t('zone.activeCount', { n: active.length })),
       rows.length ? el('ul', { class: 'list' }, rows) : el('p', {}, t('zone.empty')),
       el('p', { class: 'muted small' }, t('zone.nameSoon')),
+      zoneHistory(zoneReports, [...active, ...recentPositive]),
+      zoneComments(zone),
     ),
   );
+}
+
+/** Past reports of the zone that no longer count on the map, newest first. */
+function zoneHistory(zoneReports, active) {
+  const shown = new Set(active.map((r) => r.id));
+  const past = zoneReports
+    .filter((r) => !shown.has(r.id))
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .slice(0, 20);
+  if (!past.length) return null;
+  return el('section', { class: 'zone-section' },
+    el('h3', {}, t('zone.history')),
+    el('ul', { class: 'list' }, past.map((r) => reportRow(r))),
+  );
+}
+
+/** Short text comments about the zone, shown at the end of its panel. */
+function zoneComments(zone) {
+  const { commentMaxLength = 280 } = app.bundle.instance.limits;
+  const list = el('ul', { class: 'list comments' }, el('li', { class: 'muted small' }, t('zone.commentsLoading')));
+  const error = el('p', { class: 'error', hidden: true });
+  const input = el('textarea', { maxlength: String(commentMaxLength), rows: '2', placeholder: t('zone.commentPlaceholder') });
+  const counter = el('span', { class: 'muted small' }, `0/${commentMaxLength}`);
+  input.addEventListener('input', () => (counter.textContent = `${input.value.length}/${commentMaxLength}`));
+
+  const show = (comments) => {
+    list.replaceChildren(
+      ...(comments.length
+        ? comments.map((c) => el('li', { class: 'comment' }, el('p', {}, c.text), el('span', { class: 'muted small' }, timeAgo(c.at))))
+        : [el('li', { class: 'muted small' }, t('zone.noComments'))]),
+    );
+  };
+  app.store.comments(zone).then(show).catch(() => list.replaceChildren(el('li', { class: 'muted small' }, t('errors.server_error'))));
+
+  const send = el('button', { class: 'btn', type: 'submit' }, t('zone.commentSend'));
+  const form = el('form', {
+    class: 'comment-form',
+    onsubmit: async (ev) => {
+      ev.preventDefault();
+      send.disabled = true;
+      error.hidden = true;
+      try {
+        show(await app.store.addComment(zone, input.value));
+        input.value = '';
+        counter.textContent = `0/${commentMaxLength}`;
+      } catch (err) {
+        error.textContent = t(`errors.${err.code || 'server_error'}`);
+        error.hidden = false;
+      }
+      send.disabled = false;
+    },
+  },
+    input,
+    el('div', { class: 'inline' }, send, counter),
+    el('p', { class: 'muted small' }, t('report.noPersonalData')),
+    error,
+  );
+  return el('section', { class: 'zone-section' }, el('h3', {}, t('zone.comments')), list, form);
 }
 
 function reportRow(r, { withMeToo = false } = {}) {

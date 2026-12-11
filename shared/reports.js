@@ -33,3 +33,18 @@ export function eventAllowed(report, type) {
   if (report.resolvedAt && type !== 'still_broken') return false;
   return true;
 }
+
+/**
+ * Cleans a zone comment. Returns the text to store, or an error code.
+ * Links are refused to keep spam out.
+ */
+export function cleanComment(value, maxLength = 280) {
+  const text = String(value || '')
+    .replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (text.length < 2) return { error: 'comment_empty' };
+  if (text.length > maxLength) return { error: 'comment_too_long' };
+  if (/https?:|www\.|\.(com|net|org|mx|ly)\b/i.test(text)) return { error: 'comment_link' };
+  return { text };
+}

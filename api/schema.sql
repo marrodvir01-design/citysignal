@@ -39,3 +39,16 @@ CREATE TABLE IF NOT EXISTS limites_ip (
 );
 
 CREATE INDEX IF NOT EXISTS limites_ip_fecha ON limites_ip (ip, fecha);
+
+-- Short public comments per zone. Text only, no accounts; the browser id is a salted hash.
+CREATE TABLE IF NOT EXISTS comentarios (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  zona TEXT NOT NULL,           -- H3 cell, same as reportes.zona
+  ciudad TEXT NOT NULL,
+  texto TEXT NOT NULL,
+  fecha INTEGER NOT NULL,
+  navegador TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS comentarios_zona ON comentarios (zona, fecha);
+CREATE INDEX IF NOT EXISTS comentarios_navegador ON comentarios (navegador, fecha);

@@ -25,6 +25,8 @@
   "limits": {
     "reportsPerBrowserPerDay": 3,
     "reportsPerServiceZonePerDay": 1,
-    "requestsPerIpPerHour": 20
+    "requestsPerIpPerHour": 20,
+    "commentsPerBrowserPerDay": 5,
+    "commentMaxLength": 280
   }
 }

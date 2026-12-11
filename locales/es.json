@@ -39,7 +39,13 @@
     "empty": "No hay reportes activos en esta zona.",
     "nameSoon": "Pronto se verá el nombre de la colonia o del barrio.",
     "confirmations": "{n} confirmaciones",
-    "meToo": "A mí también"
+    "meToo": "A mí también",
+    "history": "Historial de reportes",
+    "comments": "Comentarios",
+    "commentsLoading": "Cargando comentarios…",
+    "noComments": "Todavía no hay comentarios.",
+    "commentPlaceholder": "Escribe un comentario corto sobre esta zona",
+    "commentSend": "Comentar"
   },
   "events": {
     "created": "Se reportó",
@@ -173,6 +179,10 @@
     "bad_browser": "No pudimos identificar este navegador. Recarga la página.",
     "bad_json": "Algo salió mal al enviar. Intenta de nuevo.",
     "not_found": "No encontramos ese reporte.",
-    "server_error": "Algo salió mal. Intenta de nuevo."
+    "server_error": "Algo salió mal. Intenta de nuevo.",
+    "comment_empty": "Escribe un comentario.",
+    "comment_too_long": "El comentario es muy largo.",
+    "comment_link": "Los comentarios no pueden llevar enlaces.",
+    "limit_comments": "Ya dejaste 5 comentarios hoy desde este navegador."
   }
 }

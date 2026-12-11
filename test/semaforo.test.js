@@ -84,3 +84,11 @@ test('a report is resolved by its reporter or by two other people', () => {
   assert.equal(shouldResolve(['x', 'x'], 'me'), false);
   assert.equal(shouldResolve(['x', 'y'], 'me'), true);
 });
+
+test('zone comments are cleaned, limited and refuse links', async () => {
+  const { cleanComment } = await import('../shared/reports.js');
+  assert.deepEqual(cleanComment('  sin agua   desde ayer '), { text: 'sin agua desde ayer' });
+  assert.equal(cleanComment('a').error, 'comment_empty');
+  assert.equal(cleanComment('x'.repeat(281)).error, 'comment_too_long');
+  assert.equal(cleanComment('mira www.spam.com').error, 'comment_link');
+});
