@@ -54,6 +54,8 @@ test('every report stops counting on the map after a month, even with a folio', 
 
 test('green when most recent reports say the service is back, or something was fixed lately', () => {
   const back = many(2, { type: 'positive', state: 'ya_tengo_agua' });
+  const fine = many(2, { type: 'positive', state: 'agua_bien' });
+  assert.equal(zoneColor(fine, now), 'green');
   assert.equal(zoneColor([report({ createdAt: now - 3 * HOUR }), ...back], now), 'green');
   const fixed = report({ type: 'problem', state: 'fuga', createdAt: now - 10 * DAY, resolvedAt: now - 5 * DAY });
   assert.equal(zoneColor([fixed], now), 'green');

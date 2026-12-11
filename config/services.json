@@ -7,7 +7,8 @@
       { "id": "baja_presion", "type": "status" },
       { "id": "turbia", "type": "problem" },
       { "id": "fuga", "type": "problem" },
-      { "id": "ya_tengo_agua", "type": "positive" }
+      { "id": "ya_tengo_agua", "type": "positive" },
+      { "id": "agua_bien", "type": "positive" }
     ]
   },
   {
