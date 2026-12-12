@@ -69,7 +69,7 @@ async function listReports(env, scope) {
   const since = Date.now() - 90 * DAY;
   const { results } = await env.DB.prepare(
     `SELECT ${REPORT_COLUMNS} FROM reportes r
-     WHERE r.fecha >= ?1 OR (r.tipo = 'problem' AND r.resuelto IS NULL)
+     WHERE COALESCE(r.actualizado, r.fecha) >= ?1 OR (r.tipo = 'problem' AND r.resuelto IS NULL)
      ORDER BY r.fecha DESC`,
   )
     .bind(since)
@@ -80,15 +80,15 @@ async function listReports(env, scope) {
 async function getReport(env, id) {
   const row = await env.DB.prepare(`SELECT ${REPORT_COLUMNS} FROM reportes r WHERE r.id = ?1`).bind(id).first();
   if (!row) throw new ApiError('not_found', 404);
-  const { results } = await env.DB.prepare(
-    `SELECT tipo, fecha, dato FROM eventos WHERE reporte = ?1 ORDER BY fecha ASC, id ASC`,
-  )
-    .bind(id)
-    .all();
-  return {
-    ...toReport(row),
-    events: results.map((e) => ({ type: e.tipo, at: e.fecha, value: e.dato || undefined })),
-  };
+  const [{ results }, { results: changes }] = await env.DB.batch([
+    env.DB.prepare(`SELECT tipo, fecha, dato FROM eventos WHERE reporte = ?1 ORDER BY fecha ASC, id ASC`).bind(id),
+    env.DB.prepare(`SELECT estado, fecha FROM cambios WHERE reporte = ?1 ORDER BY fecha ASC, id ASC`).bind(id),
+  ]);
+  const events = [
+    ...results.map((e) => ({ type: e.tipo, at: e.fecha, value: e.dato || undefined })),
+    ...changes.map((c) => ({ type: 'changed', at: c.fecha, value: c.estado })),
+  ].sort((a, b) => a.at - b.at);
+  return { ...toReport(row), events };
 }
 
 function toReport(row) {
@@ -100,6 +100,7 @@ function toReport(row) {
     type: row.tipo,
     zone: row.zona,
     createdAt: row.fecha,
+    updatedAt: row.actualizado || null,
     folio: row.folio,
     agency: row.dependencia,
     resolvedAt: row.resuelto,
@@ -173,6 +174,31 @@ async function createReport(request, env) {
   const browser = await hashBrowser(env, body.browserId);
   const now = Date.now();
 
+  // Reporting again in the same zone and service updates the person's own report, with the time of the change.
+  const own = await env.DB.prepare(
+    `SELECT id FROM reportes WHERE navegador = ?1 AND servicio = ?2 AND zona = ?3
+       AND COALESCE(actualizado, fecha) >= ?4 ORDER BY fecha DESC LIMIT 1`,
+  )
+    .bind(browser, body.service, zone, now - instance.rules.reportMaxDays * DAY)
+    .first();
+  if (own) {
+    await env.DB.batch([
+      env.DB.prepare(`UPDATE reportes SET estado = ?1, tipo = ?2, actualizado = ?3, resuelto = NULL WHERE id = ?4`).bind(
+        state.id,
+        state.type,
+        now,
+        own.id,
+      ),
+      env.DB.prepare(`INSERT INTO cambios (reporte, estado, tipo, fecha) VALUES (?1, ?2, ?3, ?4)`).bind(
+        own.id,
+        state.id,
+        state.type,
+        now,
+      ),
+    ]);
+    return { ...(await getReport(env, own.id)), updated: true };
+  }
+
   const { results: mine } = await env.DB.prepare(
     `SELECT servicio AS service, zona AS zone FROM reportes WHERE navegador = ?1 AND fecha >= ?2`,
   )
@@ -188,11 +214,9 @@ async function createReport(request, env) {
       `INSERT INTO reportes (id, ciudad, servicio, estado, tipo, zona, fecha, dependencia, navegador)
        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`,
     ).bind(id, city, body.service, state.id, state.type, zone, now, agency, browser),
-    env.DB.prepare(`INSERT INTO eventos (reporte, tipo, fecha, navegador) VALUES (?1, 'created', ?2, ?3)`).bind(
-      id,
-      now,
-      browser,
-    ),
+    env.DB.prepare(
+      `INSERT INTO eventos (reporte, tipo, fecha, navegador, dato) VALUES (?1, 'created', ?2, ?3, ?4)`,
+    ).bind(id, now, browser, state.id),
   ]);
   return getReport(env, id);
 }

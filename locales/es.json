@@ -49,6 +49,8 @@
   },
   "events": {
     "created": "Se reportó",
+    "createdAs": "Se reportó: {value}",
+    "changed": "Cambió a: {value}",
     "metoo": "Alguien confirmó: a mí también",
     "folio": "Se agregó el folio {value}",
     "agency_resolved": "Alguien dice que la dependencia lo dio por resuelto",
@@ -101,6 +103,7 @@
     "back": "Atrás",
     "doneTitle": "¡Listo!",
     "doneText": "Tu reporte ya está en el mapa.",
+    "doneUpdated": "Actualizamos tu reporte con la hora de este cambio. Si vuelve a cambiar, repórtalo igual.",
     "reportOfficially": "Repórtalo también oficialmente",
     "folioLabel": "Folio del {label} (opcional)",
     "folioLabelGeneric": "Número de reporte oficial (opcional)",

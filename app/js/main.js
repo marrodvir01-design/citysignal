@@ -13,6 +13,7 @@ import {
   isActive,
   isTooOld,
   isConfirmed,
+  stateSince,
   zoneColors,
 } from '../shared/semaforo.js';
 import { cityForPoint } from '../shared/geo.js';
@@ -68,6 +69,13 @@ async function refresh() {
 
 function cityById(id) {
   return app.bundle.cities.find((c) => c.id === id);
+}
+
+/** One line of a report's history. Created and changed events carry the state at that time. */
+function eventText(e) {
+  if (e.type === 'created' && e.value) return t('events.createdAs', { value: t(`states.${e.value}`) });
+  if (e.type === 'changed') return t('events.changed', { value: t(`states.${e.value}`) });
+  return t(`events.${e.type}`, { value: e.value || '' });
 }
 
 function stateLabel(report) {
@@ -315,10 +323,10 @@ function openZone(zone, cityId) {
   const active = activeReports(zoneReports, app.now, app.rules);
   const color = zoneColors(zoneReports, app.now, app.rules).get(zone) || 'none';
   const recentPositive = zoneReports.filter(
-    (r) => r.type === 'positive' && app.now - r.createdAt < app.rules.statusHours * 3600e3,
+    (r) => r.type === 'positive' && app.now - stateSince(r) < app.rules.statusHours * 3600e3,
   );
   const rows = [...active, ...recentPositive]
-    .sort((a, b) => b.createdAt - a.createdAt)
+    .sort((a, b) => stateSince(b) - stateSince(a))
     .map((r) => reportRow(r, { withMeToo: r.type !== 'positive' }));
 
   openSheet(
@@ -406,7 +414,7 @@ function reportRow(r, { withMeToo = false } = {}) {
       el(
         'span',
         { class: 'muted small' },
-        [timeAgo(r.createdAt, app.now), r.confirmations ? t('zone.confirmations', { n: r.confirmations }) : null]
+        [timeAgo(stateSince(r), app.now), r.confirmations ? t('zone.confirmations', { n: r.confirmations }) : null]
           .filter(Boolean)
           .join(' · '),
       ),
@@ -581,7 +589,7 @@ function renderFlow() {
         'div',
         {},
         header(2, t('report.doneTitle')),
-        el('p', {}, t('report.doneText')),
+        el('p', {}, t(flow.report?.updated ? 'report.doneUpdated' : 'report.doneText')),
         channel ? el('section', { class: 'card' }, el('h3', {}, t('report.reportOfficially')), channelCard(channel)) : null,
         report.type === 'positive'
           ? null
@@ -811,7 +819,7 @@ async function reportPage(id) {
 
   const summary = [];
   if (report.type !== 'positive') {
-    summary.push(t('detail.since', { state: stateLabel(report), date: date(report.createdAt), days }));
+    summary.push(t('detail.since', { state: stateLabel(report), date: date(stateSince(report)), days }));
   }
   if (report.folio) {
     summary.push(
@@ -882,7 +890,7 @@ async function reportPage(id) {
       'li',
       {},
       el('span', { class: 'muted small' }, formatDate(e.at, tz, true)),
-      el('span', {}, t(`events.${e.type}`, { value: e.value || '' })),
+      el('span', {}, eventText(e)),
     ),
   );
   if (report.resolvedAt) {

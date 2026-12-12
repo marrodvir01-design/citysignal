@@ -14,7 +14,8 @@ CREATE TABLE IF NOT EXISTS reportes (
   folio TEXT,                   -- official ticket number (public)
   dependencia TEXT,             -- agency in charge, from the city config
   resuelto INTEGER,             -- ms since epoch, when people said it was fixed
-  navegador TEXT NOT NULL       -- salted hash of the anonymous browser id
+  navegador TEXT NOT NULL,      -- salted hash of the anonymous browser id
+  actualizado INTEGER           -- ms since epoch, last time the reporter changed the state
 );
 
 CREATE INDEX IF NOT EXISTS reportes_fecha ON reportes (fecha);
@@ -52,3 +53,15 @@ CREATE TABLE IF NOT EXISTS comentarios (
 
 CREATE INDEX IF NOT EXISTS comentarios_zona ON comentarios (zona, fecha);
 CREATE INDEX IF NOT EXISTS comentarios_navegador ON comentarios (navegador, fecha);
+
+-- Each time a person reports again in the same zone and service, their own report is updated
+-- instead of creating a new one. Every change is kept here with its time.
+CREATE TABLE IF NOT EXISTS cambios (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  reporte TEXT NOT NULL REFERENCES reportes (id),
+  estado TEXT NOT NULL,
+  tipo TEXT NOT NULL,
+  fecha INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS cambios_reporte ON cambios (reporte);

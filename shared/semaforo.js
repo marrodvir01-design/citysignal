@@ -20,9 +20,14 @@ export const DEFAULT_RULES = {
 /**
  * A report as the app and the API exchange it:
  * { id, city, service, state, type: 'status'|'problem'|'positive', zone,
- *   createdAt: ms, folio: string|null, resolvedAt: ms|null, confirmations: number,
+ *   createdAt: ms, updatedAt: ms|null (last time the reporter changed the state), folio: string|null, resolvedAt: ms|null, confirmations: number,
  *   events: [{ type, at: ms, value? }] }
  */
+
+/** When the report's current state started: its last update, or when it was created. */
+export function stateSince(report) {
+  return report.updatedAt || report.createdAt;
+}
 
 export function isConfirmed(report, rules = DEFAULT_RULES) {
   return Boolean(report.folio) || (report.confirmations || 0) >= rules.confirmationsNeeded;
@@ -32,13 +37,13 @@ export function isConfirmed(report, rules = DEFAULT_RULES) {
 export function isClosedByPositive(report, sameZoneService) {
   if (report.type !== 'status') return false;
   return sameZoneService.some(
-    (other) => other.type === 'positive' && other.createdAt > report.createdAt,
+    (other) => other.type === 'positive' && stateSince(other) > stateSince(report),
   );
 }
 
 /** Every report stops counting on the map after reportMaxDays (one month). It stays in the history. */
 export function isTooOld(report, now, rules = DEFAULT_RULES) {
-  return now - report.createdAt >= rules.reportMaxDays * DAY;
+  return now - stateSince(report) >= rules.reportMaxDays * DAY;
 }
 
 export function isActive(report, now, sameZoneService = [], rules = DEFAULT_RULES) {
@@ -46,17 +51,17 @@ export function isActive(report, now, sameZoneService = [], rules = DEFAULT_RULE
   if (isTooOld(report, now, rules)) return false;
   if (report.resolvedAt) return false;
   if (report.type === 'status') {
-    if (now - report.createdAt >= rules.statusHours * HOUR) return false;
+    if (now - stateSince(report) >= rules.statusHours * HOUR) return false;
     return !isClosedByPositive(report, sameZoneService);
   }
   // problem
   if (isConfirmed(report, rules)) return true;
-  return now - report.createdAt < rules.unconfirmedProblemDays * DAY;
+  return now - stateSince(report) < rules.unconfirmedProblemDays * DAY;
 }
 
 export function daysOpen(report, now) {
   const end = report.resolvedAt || now;
-  return Math.max(0, Math.floor((end - report.createdAt) / DAY));
+  return Math.max(0, Math.floor((end - stateSince(report)) / DAY));
 }
 
 /** Reports filtered to one service, or all when service is 'all'. */
@@ -97,7 +102,7 @@ export function zoneColor(allZoneReports, now, rules = DEFAULT_RULES) {
   if (active.length >= rules.yellowMinActive) return 'yellow';
 
   // Green: most recent reports say the service is back...
-  const recent = zoneReports.filter((r) => now - r.createdAt < rules.statusHours * HOUR);
+  const recent = zoneReports.filter((r) => now - stateSince(r) < rules.statusHours * HOUR);
   const positives = recent.filter((r) => r.type === 'positive').length;
   if (positives > 0 && positives > recent.length / 2) return 'green';
 
@@ -107,7 +112,7 @@ export function zoneColor(allZoneReports, now, rules = DEFAULT_RULES) {
     const fixedRecently = zoneReports.some(
       (r) =>
         (r.resolvedAt && now - r.resolvedAt < window) ||
-        (r.type === 'positive' && now - r.createdAt < window),
+        (r.type === 'positive' && now - stateSince(r) < window),
     );
     if (fixedRecently) return 'green';
   }

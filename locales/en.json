@@ -49,6 +49,8 @@
   },
   "events": {
     "created": "Reported",
+    "createdAs": "Reported: {value}",
+    "changed": "Changed to: {value}",
     "metoo": "Someone confirmed: me too",
     "folio": "Ticket number {value} added",
     "agency_resolved": "Someone says the agency marked it fixed",
@@ -101,6 +103,7 @@
     "back": "Back",
     "doneTitle": "Done!",
     "doneText": "Your report is on the map.",
+    "doneUpdated": "We updated your report with the time of this change. If it changes again, just report it again.",
     "reportOfficially": "Also report it officially",
     "folioLabel": "{label} ticket number (optional)",
     "folioLabelGeneric": "Official ticket number (optional)",

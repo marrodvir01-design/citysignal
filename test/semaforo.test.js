@@ -92,3 +92,11 @@ test('zone comments are cleaned, limited and refuse links', async () => {
   assert.equal(cleanComment('x'.repeat(281)).error, 'comment_too_long');
   assert.equal(cleanComment('mira www.spam.com').error, 'comment_link');
 });
+
+test('an updated report counts from the time of its last change', () => {
+  const now = Date.UTC(2026, 11, 11, 18);
+  const r = { id: 'u', zone: 'z', service: 'agua', type: 'status', createdAt: now - 5 * 24 * 3600e3, updatedAt: now - 3600e3 };
+  assert.equal(isActive(r, now, [r]), true);
+  const back = { ...r, type: 'positive', updatedAt: now - 600e3 };
+  assert.equal(zoneColor([back], now), 'green');
+});

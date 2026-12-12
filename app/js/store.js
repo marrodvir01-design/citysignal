@@ -144,6 +144,16 @@ class LocalStore {
     const me = browserId();
     const now = Date.now();
     const reports = this.#load();
+    const own = reports
+      .filter((r) => r.reporter === me && r.service === service && r.zone === zone)
+      .filter((r) => now - (r.updatedAt || r.createdAt) < this.rules.reportMaxDays * DAY)
+      .sort((a, b) => b.createdAt - a.createdAt)[0];
+    if (own) {
+      Object.assign(own, { state, type: found.type, updatedAt: now, resolvedAt: null });
+      own.events.push({ type: 'changed', at: now, value: state });
+      this.#save(reports);
+      return { ...(await this.get(own.id)), updated: true };
+    }
     const recentMine = reports.filter((r) => r.reporter === me && now - r.createdAt < DAY);
     const limit = checkBrowserLimits(recentMine, { service, zone }, instance.limits);
     if (limit) throw new StoreError(limit);
@@ -160,7 +170,7 @@ class LocalStore {
       agency: cities.find((c) => c.id === city).agencies?.[service] || null,
       resolvedAt: null,
       reporter: me,
-      events: [{ type: 'created', at: now, browser: me }],
+      events: [{ type: 'created', at: now, browser: me, value: state }],
     };
     reports.push(report);
     this.#save(reports);
@@ -246,6 +256,7 @@ class LocalStore {
       type: r.type,
       zone: r.zone,
       createdAt: r.createdAt,
+      updatedAt: r.updatedAt || null,
       folio: r.folio,
       agency: r.agency,
       resolvedAt: r.resolvedAt,
