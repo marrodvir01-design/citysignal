@@ -552,6 +552,8 @@ async function meToo(r) {
   localeForPlace(point);
   const [lng, lat] = point;
   const here = latLngToCell(lat, lng, app.bundle.instance.h3Resolution) === r.zone;
+  // Outside that zone the report is made where the person is, so tell them first and let them cancel.
+  if (!here && !(await askNotYourZone())) return false;
   try {
     if (here) {
       try {
@@ -571,6 +573,29 @@ async function meToo(r) {
     toast(t(`errors.${err.code || 'server_error'}`));
     return false;
   }
+}
+
+/** Small notice before "me too" outside the report's zone. Resolves true on "I understand", false on cancel. */
+function askNotYourZone() {
+  return new Promise((resolve) => {
+    const dialog = el(
+      'dialog',
+      { class: 'notice' },
+      el('p', {}, t('zone.notYourZone')),
+      el(
+        'div',
+        { class: 'notice-actions' },
+        el('button', { class: 'btn', onclick: () => dialog.close('cancel') }, t('zone.notYourZoneCancel')),
+        el('button', { class: 'btn btn-primary', onclick: () => dialog.close('ok') }, t('zone.notYourZoneOk')),
+      ),
+    );
+    dialog.addEventListener('close', () => {
+      resolve(dialog.returnValue === 'ok');
+      dialog.remove();
+    });
+    document.body.append(dialog);
+    dialog.showModal();
+  });
 }
 
 // ---------- report flow: location, service and state, done ----------
