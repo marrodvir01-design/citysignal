@@ -4,21 +4,30 @@
 let strings = {};
 let current = 'es';
 
-export async function loadLocale(locale) {
+// Older versions saved every language shown, not only the one picked by hand.
+localStorage.removeItem('citysignal-locale');
+
+/** Loads a language. `chosen` is true only when the person picked it with the language button. */
+export async function loadLocale(locale, { chosen = false } = {}) {
   const res = await fetch(`locales/${locale}.json`);
   strings = await res.json();
   current = locale;
   document.documentElement.lang = locale;
-  localStorage.setItem('citysignal-locale', locale);
+  if (chosen) localStorage.setItem('citysignal-locale-chosen', locale);
+}
+
+/** True when the person picked a language by hand; then their location no longer changes it. */
+export function localeWasChosen() {
+  return Boolean(localStorage.getItem('citysignal-locale-chosen'));
 }
 
 export function locale() {
   return current;
 }
 
-/** Picks the saved language, then the browser language, then the instance default. */
+/** Picks the language the person chose, then the browser language, then the instance default. */
 export function initialLocale(available, fallback) {
-  const saved = localStorage.getItem('citysignal-locale');
+  const saved = localStorage.getItem('citysignal-locale-chosen');
   if (saved && available.includes(saved)) return saved;
   const browser = (navigator.language || '').slice(0, 2).toLowerCase();
   return available.includes(browser) ? browser : fallback;

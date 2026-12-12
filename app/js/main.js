@@ -1,7 +1,7 @@
 // CitySignal web app: traffic-light map, three-tap reports and public history.
 // SPDX-License-Identifier: AGPL-3.0-only
 
-import { loadLocale, initialLocale, t, pick, formatDate, timeAgo, locale } from './i18n.js';
+import { loadLocale, initialLocale, localeWasChosen, t, pick, formatDate, timeAgo, locale } from './i18n.js';
 import { createStore, mine, done } from './store.js';
 import {
   DEFAULT_RULES,
@@ -56,6 +56,42 @@ async function boot() {
   await refresh();
   window.addEventListener('hashchange', route);
   route();
+  localeFromAllowedLocation();
+}
+
+function rerenderAll() {
+  renderChrome();
+  renderBanners();
+  route();
+  if (app.flow) renderFlow();
+}
+
+/**
+ * Language by location: Spanish in Nuevo Laredo, English in Laredo, TX (each city's defaultLocale),
+ * unless the person picked a language with the button.
+ */
+async function localeForPlace(point) {
+  if (localeWasChosen()) return;
+  const cityId = cityForPoint(point, app.bundle.cities);
+  const wanted = cityById(cityId)?.defaultLocale;
+  if (!wanted || wanted === locale() || !app.bundle.instance.locales.includes(wanted)) return;
+  await loadLocale(wanted);
+  rerenderAll();
+}
+
+/** On opening, only if location is already allowed: never asks for permission just for the language. */
+async function localeFromAllowedLocation() {
+  try {
+    const status = await navigator.permissions?.query({ name: 'geolocation' });
+    if (status?.state !== 'granted') return;
+    navigator.geolocation.getCurrentPosition(
+      (pos) => localeForPlace([pos.coords.longitude, pos.coords.latitude]),
+      () => {},
+      { timeout: 10000, maximumAge: 10 * 60000 },
+    );
+  } catch {
+    /* permissions API not available */
+  }
 }
 
 // ---------- data ----------
@@ -103,11 +139,8 @@ function renderChrome() {
   langBtn.textContent = other.toUpperCase();
   langBtn.setAttribute('aria-label', t('app.changeLanguage'));
   langBtn.onclick = async () => {
-    await loadLocale(other);
-    renderChrome();
-    renderBanners();
-    route();
-    if (app.flow) renderFlow();
+    await loadLocale(other, { chosen: true });
+    rerenderAll();
   };
 
   document.getElementById('menuBtn').setAttribute('aria-label', t('menu.open'));
@@ -640,6 +673,7 @@ function locate() {
       const point = [pos.coords.longitude, pos.coords.latitude];
       app.map?.flyTo({ center: point, zoom: 14 });
       choosePoint(point);
+      localeForPlace(point);
     },
     fail,
     { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
