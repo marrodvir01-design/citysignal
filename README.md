@@ -4,53 +4,87 @@
 
 CitySignal is a simple, open-source website where residents report public service failures (water, power, drainage and more) in a few taps, with no account and no app. A traffic-light map shows, area by area, whether the city is red, yellow or green, and every report keeps a public history.
 
-It works for any city: cities, services and languages live in configuration files, not in code. The first local instance is **Semáforo Laredo**, covering Nuevo Laredo (Mexico) and Laredo, Texas (USA), in Spanish and English.
+It works for any city: cities, services and languages live in configuration files, not in code. The first instance is **Semáforo Laredo**, covering Nuevo Laredo (Mexico) and Laredo, Texas (USA), in Spanish and English.
 
-## What it is for
+**Live:** https://semaforolaredo.pages.dev
 
-- Report an outage or a problem in three taps: location, service and status.
-- See at a glance, or in a screenshot, whether the city is red or green.
-- Keep a record of each report: date, agency, official ticket number and how long it has been open.
-- Give journalists and neighbors data they can share, with no personal information.
+## What it does
 
-## Status
+- **Report in a few taps:** the site takes your location, you pick the service and what is happening (no water, low pressure, leak, power out…). No account, no app.
+- **Traffic-light map:** each area is colored by the share of bad and good reports, with the number of reports on it. Zooming out joins areas into bigger hexagons.
+- **History:** every report keeps its date, agency, official ticket number (folio) and every change of state. Old reports stop counting on the map but stay in the history.
+- **Where to report officially:** for each city and service, the site says which agency to call and what they ask for.
+- **Daily post:** every morning at 7 AM (Nuevo Laredo time) the map summary can be posted automatically to the project's Facebook page.
+- **Open data:** anyone can download all reports as CSV. No personal data is stored.
 
-First version (0.1). It works locally with no accounts: report in three taps, traffic-light map by area, a page with the history of every report, numbers, data download and a share image. It is not online yet.
+## How the traffic light works
 
-## Try it
+The city is split into [H3](https://h3geo.org) hexagons of about 0.7 km², so no report points to an exact home. For each hexagon and service:
 
-You need [Node.js](https://nodejs.org) 20 or newer.
+- An outage (no water, no power, low pressure) counts for **72 hours** after its last change. A later "it's back" report doesn't erase it; it is mixed in, and the outage stops counting when its 72 hours are up.
+- A problem (leak, clogged drain, sinkhole) counts until it is marked fixed. If nobody confirms it and it has no folio, it stops counting after 14 days.
+- Milder failures (low pressure, voltage changes, cloudy water) count as half a bad report. "My water is fine" counts as a good report.
+- Color by share of bad reports: **green** under 25%, yellow-green 25–50%, **yellow** 50–75%, orange over 75% (with 3 or more bad reports), **red** 90% or more (with 5 or more bad reports).
+- Every report stops counting after 30 days; it stays in the history.
+- One live report per person per area and service (by browser, and by IP for 72 hours). Reporting again updates your report instead of adding another.
 
-```bash
-npm install
-npm run demo
-```
-
-Open http://localhost:8080. Demo mode needs no server or database: sample reports and yours are saved only in your browser.
-
-To run the full version with the API and a local database (still no account needed):
-
-```bash
-npm run dev
-```
-
-Open http://localhost:8787. Tests: `npm test`.
+All of these numbers are in `config/instance.json` and `shared/semaforo.js`.
 
 ## How it is built
 
+```
+Browser ──► Cloudflare Pages (semaforolaredo.pages.dev) ──► Cloudflare Worker "citysignal"
+                                                              ├─ serves the website (app/ built into dist/)
+                                                              ├─ /api/*  reports, comments, CSV
+                                                              ├─ D1 database (SQLite)
+                                                              └─ daily cron ──► Facebook Graph API
+```
+
 | Folder | What it holds |
 | --- | --- |
-| `app/` | The website: plain HTML, CSS and JavaScript, no framework |
-| `api/` | The API, a Cloudflare Worker with a D1 (SQLite) database; `api/schema.sql` is the database |
-| `shared/` | Traffic-light rules and checks used by both the website and the API |
-| `config/` | The instance (`instance.json`), services (`services.json`) and one file per city in `config/cities/` |
+| `app/` | The website: plain HTML, CSS and JavaScript, no framework. Map with [MapLibre](https://maplibre.org) and free [OpenFreeMap](https://openfreemap.org) tiles |
+| `api/` | The API, a Cloudflare Worker (`api/src/index.js`) with a D1 database; `api/schema.sql` creates the tables |
+| `shared/` | Code used by both the website and the API: traffic-light rules (`semaforo.js`), report checks, geography, the daily post text |
+| `config/` | The instance (`instance.json`), services (`services.json`) and one file per city in `config/cities/` (area, agencies, official channels) |
 | `locales/` | Texts in each language (`es.json`, `en.json`) |
+| `pages/` | A small Cloudflare Pages project that forwards the public address to the Worker |
+| `scripts/` | Build (`build.mjs`) and the demo server (`serve.mjs`) |
+| `test/` | Tests (`npm test`, Node's built-in test runner) |
+| `docs/` | [Deploying](docs/deploy.md) and [adding a city](docs/add-a-city.md) |
 
-The map uses [MapLibre](https://maplibre.org) with [OpenFreeMap](https://openfreemap.org) tiles (free, no key) and [H3](https://h3geo.org) hexagons of about 0.7 km², so no report shows an exact home. To add a city, see [docs/add-a-city.md](docs/add-a-city.md).
+Everything runs on Cloudflare's free plan.
+
+## Run it locally
+
+You need [Node.js](https://nodejs.org) 20 or newer. No accounts needed.
+
+```bash
+npm install
+npm run demo      # website only, sample data saved in your browser: http://localhost:8080
+npm run dev       # website + API + local database: http://localhost:8787
+npm test
+```
+
+## Deploy your own
+
+See [docs/deploy.md](docs/deploy.md). Optional settings in the Worker:
+
+- `HASH_SALT` (secret): random text used to hash browser ids and IPs.
+- `TURNSTILE_SECRET` (secret): turns on Cloudflare's bot check.
+- `FB_PAGE_ID` (variable) and `FB_PAGE_TOKEN` (secret): turn on the daily Facebook post. Without them nothing is posted. `GET /api/daily-post` shows the text it would post.
+
+## Contributing
+
+Help is welcome, whether you code or not.
+
+- **Report a bug or suggest an idea:** open an [issue](../../issues). Screenshots and the city/area help a lot.
+- **Add your city:** follow [docs/add-a-city.md](docs/add-a-city.md); it is mostly configuration.
+- **Translate:** add or improve a file in `locales/`.
+- **Code:** fork the repository, make a branch, run `npm test`, and open a pull request explaining what changes for the person using the map. Keep it simple: no frameworks, no accounts, nothing that costs money to run.
 
 ## License
 
-[GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0).
+[GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0). If you run a modified version for others, you must share your changes.
 
 ---
 
@@ -58,50 +92,84 @@ The map uses [MapLibre](https://maplibre.org) with [OpenFreeMap](https://openfre
 
 CitySignal es una web sencilla de código abierto donde la ciudadanía reporta fallas de servicios (agua, luz, drenaje y otros) en unos cuantos toques, sin cuenta y sin app. Un mapa semáforo muestra por zona si la ciudad está en rojo, amarillo o verde, y cada reporte guarda un historial público.
 
-Sirve para cualquier ciudad: ciudades, servicios e idiomas viven en archivos de configuración, no en el código. La primera instancia local es **Semáforo Laredo**, para Nuevo Laredo (México) y Laredo, Texas (EE. UU.), en español e inglés.
+Sirve para cualquier ciudad: ciudades, servicios e idiomas viven en archivos de configuración, no en el código. La primera instancia es **Semáforo Laredo**, para Nuevo Laredo (México) y Laredo, Texas (EE. UU.), en español e inglés.
 
-## Para qué sirve
+**En línea:** https://semaforolaredo.pages.dev
 
-- Reportar una falla o un problema en tres toques: ubicación, servicio y estado.
-- Ver de un vistazo, o en una captura de pantalla, si la ciudad está en rojo o en verde.
-- Llevar el historial de cada reporte: fecha, dependencia, folio oficial y cuánto tiempo lleva abierto.
-- Dar a periodistas y vecinos datos que pueden compartir, sin información personal.
+## Qué hace
 
-## Estado
+- **Reportar en unos cuantos toques:** la web toma tu ubicación, eliges el servicio y qué pasa (sin agua, baja presión, fuga, sin luz…). Sin cuenta y sin app.
+- **Mapa semáforo:** cada zona se pinta según cuántos reportes son malos y cuántos buenos, con el número de reportes encima. Al alejar el mapa, las zonas se juntan en hexágonos más grandes.
+- **Historial:** cada reporte guarda su fecha, dependencia, folio oficial y cada cambio de estado. Los reportes viejos dejan de contar en el mapa pero quedan en el historial.
+- **A quién reportar oficialmente:** para cada ciudad y servicio, la web dice a qué dependencia llamar y qué datos piden.
+- **Post diario:** cada mañana a las 7 am (hora de Nuevo Laredo) el resumen del mapa se puede publicar solo en la página de Facebook del proyecto.
+- **Datos abiertos:** cualquiera puede descargar todos los reportes en CSV. No se guardan datos personales.
 
-Primera versión (0.1). Funciona en local sin cuentas: reporte en tres toques, mapa semáforo por zona, página con el historial de cada reporte, cifras, descarga de datos e imagen para compartir. Todavía no está en línea.
+## Cómo funciona el semáforo
 
-## Pruébalo
+La ciudad se divide en hexágonos [H3](https://h3geo.org) de unos 0.7 km², para que ningún reporte muestre una casa exacta. En cada hexágono y servicio:
 
-Necesitas [Node.js](https://nodejs.org) 20 o más reciente.
+- Una falla (sin agua, sin luz, baja presión) cuenta **72 horas** desde su último cambio. Un reporte posterior de "ya tengo" no la borra: se mezcla, y la falla deja de contar cuando se cumplen sus 72 horas.
+- Un problema (fuga, drenaje tapado, hundimiento) cuenta hasta que se marca como arreglado. Si nadie lo confirma y no tiene folio, deja de contar a los 14 días.
+- Las fallas leves (baja presión, variaciones de voltaje, agua turbia) cuentan como medio reporte malo. "Mi agua está bien" cuenta como reporte bueno.
+- Color según el porcentaje de reportes malos: **verde** menos de 25%, verde amarillento 25 a 50%, **amarillo** 50 a 75%, naranja más de 75% (con 3 o más reportes malos), **rojo** 90% o más (con 5 o más reportes malos).
+- Todo reporte deja de contar a los 30 días y queda en el historial.
+- Un reporte vivo por persona en cada zona y servicio (por navegador, y por IP durante 72 horas). Si vuelves a reportar, se actualiza tu reporte en vez de sumar otro.
 
-```bash
-npm install
-npm run demo
-```
-
-Abre http://localhost:8080. El modo de demostración no necesita servidor ni base de datos: los reportes de ejemplo y los tuyos se guardan solo en tu navegador.
-
-Para correr la versión completa con la API y una base de datos local (tampoco pide cuenta):
-
-```bash
-npm run dev
-```
-
-Abre http://localhost:8787. Pruebas: `npm test`.
+Todos estos números están en `config/instance.json` y `shared/semaforo.js`.
 
 ## Cómo está hecho
 
+```
+Navegador ──► Cloudflare Pages (semaforolaredo.pages.dev) ──► Cloudflare Worker "citysignal"
+                                                                ├─ sirve la web (app/ armada en dist/)
+                                                                ├─ /api/*  reportes, comentarios, CSV
+                                                                ├─ base de datos D1 (SQLite)
+                                                                └─ cron diario ──► Graph API de Facebook
+```
+
 | Carpeta | Qué tiene |
 | --- | --- |
-| `app/` | La web: HTML, CSS y JavaScript simples, sin framework |
-| `api/` | La API, un Cloudflare Worker con base de datos D1 (SQLite); `api/schema.sql` es la base |
-| `shared/` | Reglas del semáforo y validaciones que usan la web y la API |
-| `config/` | La instancia (`instance.json`), los servicios (`services.json`) y un archivo por ciudad en `config/cities/` |
+| `app/` | La web: HTML, CSS y JavaScript simples, sin framework. Mapa con [MapLibre](https://maplibre.org) y mosaicos gratis de [OpenFreeMap](https://openfreemap.org) |
+| `api/` | La API, un Cloudflare Worker (`api/src/index.js`) con base de datos D1; `api/schema.sql` crea las tablas |
+| `shared/` | Código que usan la web y la API: reglas del semáforo (`semaforo.js`), validaciones, geografía y el texto del post diario |
+| `config/` | La instancia (`instance.json`), los servicios (`services.json`) y un archivo por ciudad en `config/cities/` (área, dependencias, canales oficiales) |
 | `locales/` | Los textos de cada idioma (`es.json`, `en.json`) |
+| `pages/` | Un proyecto pequeño de Cloudflare Pages que pasa la dirección pública al Worker |
+| `scripts/` | El armado (`build.mjs`) y el servidor de demostración (`serve.mjs`) |
+| `test/` | Pruebas (`npm test`, con el corredor de pruebas de Node) |
+| `docs/` | [Publicar](docs/deploy.md) y [agregar una ciudad](docs/add-a-city.md) |
 
-El mapa usa [MapLibre](https://maplibre.org) con mosaicos de [OpenFreeMap](https://openfreemap.org) (gratis, sin llave) y hexágonos [H3](https://h3geo.org) de unos 0.7 km², para que ningún reporte muestre una casa exacta. Para agregar una ciudad, ve [docs/add-a-city.md](docs/add-a-city.md).
+Todo corre en el plan gratis de Cloudflare.
+
+## Correrlo en tu computadora
+
+Necesitas [Node.js](https://nodejs.org) 20 o más reciente. No pide cuentas.
+
+```bash
+npm install
+npm run demo      # solo la web, datos de ejemplo guardados en tu navegador: http://localhost:8080
+npm run dev       # web + API + base de datos local: http://localhost:8787
+npm test
+```
+
+## Publicar tu propia versión
+
+Ve [docs/deploy.md](docs/deploy.md). Ajustes opcionales en el Worker:
+
+- `HASH_SALT` (secreto): texto al azar para ocultar los ids de navegador y las IP.
+- `TURNSTILE_SECRET` (secreto): activa la verificación contra bots de Cloudflare.
+- `FB_PAGE_ID` (variable) y `FB_PAGE_TOKEN` (secreto): activan el post diario en Facebook. Sin ellos no se publica nada. `GET /api/daily-post` muestra el texto que publicaría.
+
+## Cómo ayudar
+
+Cualquier ayuda sirve, programes o no.
+
+- **Reportar un error o proponer una idea:** abre un [issue](../../issues). Capturas de pantalla y la ciudad o zona ayudan mucho.
+- **Agregar tu ciudad:** sigue [docs/add-a-city.md](docs/add-a-city.md); casi todo es configuración.
+- **Traducir:** agrega o mejora un archivo en `locales/`.
+- **Código:** haz un fork, crea una rama, corre `npm test` y abre un pull request que explique qué cambia para quien usa el mapa. Que siga siendo sencillo: sin frameworks, sin cuentas y sin nada que cueste dinero mantener.
 
 ## Licencia
 
-[GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0).
+[GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0). Si ofreces a otros una versión modificada, tienes que compartir tus cambios.
