@@ -15,7 +15,6 @@ export const DEFAULT_RULES = {
   redMinBad: 5,
   reportMaxDays: 30,
   greenWindowDays: 30,
-  cityRedShare: 0.1,
   // Milder failures count as half a bad report when mixing good and bad reports.
   halfStates: ['baja_presion', 'variaciones', 'turbia'],
   // Share of "bad" in a zone (0 to 1) where each color starts; below lime it is green.
@@ -127,15 +126,18 @@ export function zoneColors(reports, now, rules = DEFAULT_RULES) {
   return result;
 }
 
-/** Color of a whole city from the colors of its zones. */
-export function cityColor(colors, rules = DEFAULT_RULES) {
+/**
+ * Color of a whole city from the colors of its zones, by majority, in the three traffic-light colors:
+ * red when half or more of the zones with reports are red; yellow when half or more are yellow, orange or red;
+ * green otherwise (most zones green or yellow-green).
+ */
+export function cityColor(colors) {
   const values = [...colors.values()].filter((c) => c !== 'none');
   if (values.length === 0) return 'green';
   const reds = values.filter((c) => c === 'red').length;
-  const yellows = values.filter((c) => c === 'yellow').length;
-  if (reds / values.length >= rules.cityRedShare) return 'red';
-  const oranges = values.filter((c) => c === 'orange').length;
-  if (reds + oranges + yellows > 0) return 'yellow';
+  const bad = values.filter((c) => c === 'red' || c === 'orange' || c === 'yellow').length;
+  if (reds * 2 >= values.length) return 'red';
+  if (bad * 2 >= values.length) return 'yellow';
   return 'green';
 }
 
@@ -152,7 +154,7 @@ export function citySummary(reports, cityId, service, now, rules = DEFAULT_RULES
     (sum, list) => sum + activeReports(list, now, rules).length,
     0,
   );
-  return { color: cityColor(colors, rules), zones: counts, active };
+  return { color: cityColor(colors), zones: counts, active };
 }
 
 /**

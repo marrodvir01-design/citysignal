@@ -25,6 +25,7 @@ The city is split into [H3](https://h3geo.org) hexagons of about 0.7 km², so no
 - A problem (leak, clogged drain, sinkhole) counts until it is marked fixed. If nobody confirms it and it has no folio, it stops counting after 14 days.
 - Milder failures (low pressure, voltage changes, cloudy water) count as half a bad report. "My water is fine" counts as a good report.
 - Color by share of bad reports: **green** under 25%, yellow-green 25–50%, **yellow** 50–75%, orange over 75% (with 3 or more bad reports), **red** 90% or more (with 5 or more bad reports).
+- Each city's banner goes by majority of its zones with reports: **red** when half or more are red, **yellow** when half or more are yellow, orange or red, and **green** otherwise.
 - Every report stops counting after 30 days; it stays in the history.
 - One live report per person per area and service (by browser, and by IP for 72 hours). Reporting again updates your report instead of adding another.
 
@@ -113,6 +114,7 @@ La ciudad se divide en hexágonos [H3](https://h3geo.org) de unos 0.7 km², para
 - Un problema (fuga, drenaje tapado, hundimiento) cuenta hasta que se marca como arreglado. Si nadie lo confirma y no tiene folio, deja de contar a los 14 días.
 - Las fallas leves (baja presión, variaciones de voltaje, agua turbia) cuentan como medio reporte malo. "Mi agua está bien" cuenta como reporte bueno.
 - Color según el porcentaje de reportes malos: **verde** menos de 25%, verde amarillento 25 a 50%, **amarillo** 50 a 75%, naranja más de 75% (con 3 o más reportes malos), **rojo** 90% o más (con 5 o más reportes malos).
+- El cuadro de cada ciudad va por mayoría de sus zonas con reportes: **rojo** si la mitad o más están en rojo, **amarillo** si la mitad o más están en amarillo, naranja o rojo, y **verde** en otro caso.
 - Todo reporte deja de contar a los 30 días y queda en el historial.
 - Un reporte vivo por persona en cada zona y servicio (por navegador, y por IP durante 72 horas). Si vuelves a reportar, se actualiza tu reporte en vez de sumar otro.
 

@@ -21,8 +21,7 @@
     "orangeMinBad": 3,
     "redMinBad": 5,
     "reportMaxDays": 30,
-    "greenWindowDays": 30,
-    "cityRedShare": 0.1
+    "greenWindowDays": 30
   },
   "limits": {
     "reportsPerBrowserPerDay": 3,

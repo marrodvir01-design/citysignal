@@ -67,10 +67,14 @@ test('green when the reports say the service is fine, or the failures were fixed
   assert.equal(zoneColor([fixed], now), 'green');
 });
 
-test('city color: red when 1 in 10 colored zones is red', () => {
+test('city color goes by majority of its zones', () => {
   const colors = (list) => new Map(list.map((c, i) => [String(i), c]));
-  assert.equal(cityColor(colors(['red', ...Array(9).fill('green')])), 'red');
-  assert.equal(cityColor(colors(['red', ...Array(10).fill('green')])), 'yellow');
+  // One orange and a few yellow-green among mostly green zones: green (what the map shows).
+  assert.equal(cityColor(colors(['orange', 'lime', 'lime', 'lime', ...Array(10).fill('green')])), 'green');
+  assert.equal(cityColor(colors(['red', ...Array(9).fill('green')])), 'green');
+  assert.equal(cityColor(colors(['yellow', 'orange', 'green', 'lime'])), 'yellow');
+  assert.equal(cityColor(colors(['red', 'red', 'yellow', 'green'])), 'red');
+  assert.equal(cityColor(colors(['red', 'yellow', 'yellow', 'green'])), 'yellow');
   assert.equal(cityColor(colors(['yellow', 'green'])), 'yellow');
   assert.equal(cityColor(colors(['green', 'none'])), 'green');
   assert.equal(cityColor(colors([])), 'green');
