@@ -172,14 +172,19 @@ async function createReport(request, env) {
 
   const zone = latLngToCell(lat, lng, instance.h3Resolution);
   const browser = await hashBrowser(env, body.browserId);
+  const ip = await hashIp(request, env);
   const now = Date.now();
 
-  // Reporting again in the same zone and service updates the person's own report, with the time of the change.
+  // Reporting again in the same zone and service updates the person's own report, with the time of the change,
+  // so it never counts twice. The person is their browser, or their IP for reports that still count (72 hours),
+  // which stops someone clearing the browser or opening another one to add more reports to the same zone.
   const own = await env.DB.prepare(
-    `SELECT id FROM reportes WHERE navegador = ?1 AND servicio = ?2 AND zona = ?3
-       AND COALESCE(actualizado, fecha) >= ?4 ORDER BY fecha DESC LIMIT 1`,
+    `SELECT id FROM reportes WHERE servicio = ?2 AND zona = ?3
+       AND ((navegador = ?1 AND COALESCE(actualizado, fecha) >= ?4)
+         OR (ip = ?5 AND COALESCE(actualizado, fecha) >= ?6))
+     ORDER BY COALESCE(actualizado, fecha) DESC LIMIT 1`,
   )
-    .bind(browser, body.service, zone, now - instance.rules.reportMaxDays * DAY)
+    .bind(browser, body.service, zone, now - instance.rules.reportMaxDays * DAY, ip, now - instance.rules.statusHours * HOUR)
     .first();
   if (own) {
     await env.DB.batch([
@@ -211,9 +216,9 @@ async function createReport(request, env) {
   const agency = cities.find((c) => c.id === city).agencies?.[body.service] || null;
   await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO reportes (id, ciudad, servicio, estado, tipo, zona, fecha, dependencia, navegador)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)`,
-    ).bind(id, city, body.service, state.id, state.type, zone, now, agency, browser),
+      `INSERT INTO reportes (id, ciudad, servicio, estado, tipo, zona, fecha, dependencia, navegador, ip)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)`,
+    ).bind(id, city, body.service, state.id, state.type, zone, now, agency, browser, ip),
     env.DB.prepare(
       `INSERT INTO eventos (reporte, tipo, fecha, navegador, dato) VALUES (?1, 'created', ?2, ?3, ?4)`,
     ).bind(id, now, browser, state.id),
@@ -328,9 +333,12 @@ async function verifyHuman(request, env, token) {
   if (!outcome.success) throw new ApiError('bot_check_failed', 403);
 }
 
+async function hashIp(request, env) {
+  return hash(env, `ip:${request.headers.get('CF-Connecting-IP') || 'local'}`);
+}
+
 async function limitIp(request, env) {
-  const ip = request.headers.get('CF-Connecting-IP') || 'local';
-  const hashed = await hash(env, `ip:${ip}`);
+  const hashed = await hashIp(request, env);
   const now = Date.now();
   await env.DB.prepare(`DELETE FROM limites_ip WHERE fecha < ?1`).bind(now - DAY).run();
   const { n } = await env.DB.prepare(`SELECT COUNT(*) AS n FROM limites_ip WHERE ip = ?1 AND fecha >= ?2`)

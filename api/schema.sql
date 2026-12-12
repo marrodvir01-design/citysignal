@@ -15,11 +15,13 @@ CREATE TABLE IF NOT EXISTS reportes (
   dependencia TEXT,             -- agency in charge, from the city config
   resuelto INTEGER,             -- ms since epoch, when people said it was fixed
   navegador TEXT NOT NULL,      -- salted hash of the anonymous browser id
-  actualizado INTEGER           -- ms since epoch, last time the reporter changed the state
+  actualizado INTEGER,          -- ms since epoch, last time the reporter changed the state
+  ip TEXT                       -- salted hash of the IP it was sent from (to stop one person filling a zone)
 );
 
 CREATE INDEX IF NOT EXISTS reportes_fecha ON reportes (fecha);
 CREATE INDEX IF NOT EXISTS reportes_abiertos ON reportes (tipo, resuelto);
+CREATE INDEX IF NOT EXISTS reportes_ip ON reportes (ip, servicio, zona);
 CREATE INDEX IF NOT EXISTS reportes_navegador ON reportes (navegador, fecha);
 
 CREATE TABLE IF NOT EXISTS eventos (
