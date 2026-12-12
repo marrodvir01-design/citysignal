@@ -60,7 +60,6 @@ async function route(request, env, url) {
   if (parts[1] === 'export.csv' && method === 'GET') return exportCsv(env);
   if (parts[1] === 'daily-post' && parts.length === 2 && method === 'GET') return json({ text: await dailyPostText(env, Date.now()) });
   if (parts[1] === 'daily-post' && parts[2] === 'check' && method === 'GET') return json(await checkFacebook(env));
-  if (parts[1] === 'launch-edit' && method === 'POST') return json(await editLaunchPost(env));
 
   throw new ApiError('not_found', 404);
 }
@@ -204,28 +203,6 @@ async function dailyPost(env, now) {
     console.error('facebook_post_failed', String(err));
     await env.DB.prepare(`DELETE FROM publicaciones WHERE dia = ?1`).bind(day).run();
   }
-}
-
-// One-time edit, approved by the maintainer: the launch post's link gets https so Facebook makes it clickable.
-// Temporary: removed right after it runs.
-const LAUNCH_POST_ID = '1510726168790859_122094457491588463';
-const LAUNCH_TEXT_FIXED =
-  '¡Arrancamos! Semáforo Laredo ya está en línea: un mapa donde los vecinos de los dos Laredos reportan si tienen agua, luz y drenaje. Cada zona se pinta como un semáforo: verde, todo bien; amarillo, algunas fallas; rojo, muchas fallas. Reportar toma unos segundos y no necesitas cuenta: https://semaforolaredo.pages.dev/#/. Y desde mañana, todos los días a las 7 de la mañana, aquí vas a ver cómo amaneció la ciudad.';
-
-async function editLaunchPost(env) {
-  if (!env.FB_PAGE_TOKEN) return { edited: false, error: 'not_configured' };
-  const body = new URLSearchParams({ message: LAUNCH_TEXT_FIXED, access_token: env.FB_PAGE_TOKEN });
-  const res = await fetch(`https://graph.facebook.com/${LAUNCH_POST_ID}`, { method: 'POST', body });
-  const data = await res.json().catch(() => ({}));
-  const check = await fetch(`https://graph.facebook.com/${LAUNCH_POST_ID}?fields=message&access_token=${encodeURIComponent(env.FB_PAGE_TOKEN)}`)
-    .then((r) => r.json())
-    .catch(() => ({}));
-  return {
-    edited: Boolean(res.ok && data.success),
-    error: data.error?.message || null,
-    messageNow: check.message ?? null,
-    matches: check.message === LAUNCH_TEXT_FIXED,
-  };
 }
 
 /**
