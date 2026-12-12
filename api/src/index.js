@@ -59,7 +59,6 @@ async function route(request, env, url) {
   if (parts[1] === 'export.csv' && method === 'GET') return exportCsv(env);
   if (parts[1] === 'daily-post' && parts.length === 2 && method === 'GET') return json({ text: await dailyPostText(env, Date.now()) });
   if (parts[1] === 'daily-post' && parts[2] === 'check' && method === 'GET') return json(await checkFacebook(env));
-  if (parts[1] === 'launch-post' && method === 'POST') return json(await launchPost(env));
 
   throw new ApiError('not_found', 404);
 }
@@ -168,29 +167,6 @@ async function dailyPost(env, now) {
   if (problem) {
     console.error('facebook_post_failed', problem);
     await env.DB.prepare(`DELETE FROM publicaciones WHERE dia = ?1`).bind(day).run();
-  }
-}
-
-// One-time launch post, approved word for word by the maintainer. Posts at most once (row 'lanzamiento').
-// Temporary: removed right after it runs.
-const LAUNCH_TEXT =
-  '¡Arrancamos! Semáforo Laredo ya está en línea: un mapa donde los vecinos de los dos Laredos reportan si tienen agua, luz y drenaje. Cada zona se pinta como un semáforo: verde, todo bien; amarillo, algunas fallas; rojo, muchas fallas. Reportar toma unos segundos y no necesitas cuenta: semaforolaredo.pages.dev. Y desde mañana, todos los días a las 7 de la mañana, aquí vas a ver cómo amaneció la ciudad.';
-
-async function launchPost(env) {
-  if (!env.FB_PAGE_ID || !env.FB_PAGE_TOKEN) return { posted: false, error: 'not_configured' };
-  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS publicaciones (dia TEXT PRIMARY KEY, fecha INTEGER NOT NULL)`).run();
-  const claimed = await env.DB.prepare(`INSERT OR IGNORE INTO publicaciones (dia, fecha) VALUES ('lanzamiento', ?1)`).bind(Date.now()).run();
-  if (!claimed.meta.changes) return { posted: false, error: 'already_posted' };
-  const body = new URLSearchParams({ message: LAUNCH_TEXT, link: instance.publicUrl, access_token: env.FB_PAGE_TOKEN });
-  try {
-    const res = await fetch(`https://graph.facebook.com/${encodeURIComponent(env.FB_PAGE_ID)}/feed`, { method: 'POST', body });
-    const data = await res.json().catch(() => ({}));
-    if (res.ok && data.id) return { posted: true, id: data.id };
-    await env.DB.prepare(`DELETE FROM publicaciones WHERE dia = 'lanzamiento'`).run();
-    return { posted: false, error: data.error?.message || `status ${res.status}` };
-  } catch (err) {
-    await env.DB.prepare(`DELETE FROM publicaciones WHERE dia = 'lanzamiento'`).run();
-    return { posted: false, error: String(err) };
   }
 }
 
