@@ -20,7 +20,7 @@ import { cityForPoint } from '../shared/geo.js';
 import { cellToBoundary, cellToLatLng, latLngToCell } from '../vendor/h3-js.es.js';
 import { drawShareCard, shareCanvas } from './sharecard.js';
 
-const COLORS = { red: '#d93025', yellow: '#f2b705', green: '#1e8e3e', none: '#9aa0a6' };
+const COLORS = { red: '#d93025', yellow: '#f2b705', green: '#1e8e3e', none: '#8e5bd4' };
 const BLANK_STYLE = {
   version: 8,
   sources: {},
@@ -185,7 +185,7 @@ function renderLegend() {
     ...['red', 'yellow', 'green'].map((c) =>
       el('span', { class: 'legend-item' }, el('i', { class: `dot dot-${c}` }), t(`colors.${c}`)),
     ),
-    // Gray zones have reports that don't change the color yet (one report alone, or old ones).
+    // Purple zones have reports that don't change the color yet (one report alone, or old ones).
     el('span', { class: 'legend-item' }, el('i', { class: 'dot dot-none' }), t('legend.none')),
   );
 }
@@ -282,7 +282,7 @@ function addLayers() {
     source: 'zones',
     paint: {
       'fill-color': ['get', 'fill'],
-      'fill-opacity': ['case', ['==', ['get', 'color'], 'none'], 0.15, 0.55],
+      'fill-opacity': ['case', ['==', ['get', 'color'], 'none'], 0.35, 0.55],
     },
   });
   map.addLayer({
