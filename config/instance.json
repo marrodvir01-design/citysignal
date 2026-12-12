@@ -16,8 +16,8 @@
     "unconfirmedProblemDays": 14,
     "confirmationsNeeded": 2,
     "resolveVotesNeeded": 2,
-    "redMinActive": 5,
-    "yellowMinActive": 2,
+    "orangeMinBad": 3,
+    "redMinBad": 5,
     "reportMaxDays": 30,
     "greenWindowDays": 30,
     "cityRedShare": 0.1

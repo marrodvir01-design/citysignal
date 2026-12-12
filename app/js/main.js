@@ -14,13 +14,22 @@ import {
   isTooOld,
   isConfirmed,
   stateSince,
+  zoneColor,
   zoneColors,
 } from '../shared/semaforo.js';
 import { cityForPoint } from '../shared/geo.js';
-import { cellToBoundary, cellToLatLng, latLngToCell } from '../vendor/h3-js.es.js';
+import { cellToBoundary, cellToLatLng, cellToParent, latLngToCell } from '../vendor/h3-js.es.js';
 import { drawShareCard, shareCanvas } from './sharecard.js';
 
 const COLORS = { red: '#d93025', orange: '#ef7d0b', yellow: '#f2b705', lime: '#9bbf1f', green: '#1e8e3e', none: '#9aa0a6' };
+// Zones grouped by zoom: up close each zone on its own; zoomed out, zones join into bigger hexagons
+// (their H3 parents), adding up their reports and getting their color again from the same scale.
+const ZOOM_GROUPS = [
+  { step: 0, minzoom: 11 },
+  { step: 1, minzoom: 9, maxzoom: 11 },
+  { step: 2, maxzoom: 9 },
+];
+
 const BLANK_STYLE = {
   version: 8,
   sources: {},
@@ -275,21 +284,40 @@ function addLayers() {
   });
   // The city limits are hand-drawn and only decide which city a report belongs to, so they are not drawn.
   map.addSource('zones', { type: 'geojson', data: emptyCollection() });
-  map.addLayer({
-    id: 'zones-fill',
-    type: 'fill',
-    source: 'zones',
-    paint: {
-      'fill-color': ['get', 'fill'],
-      'fill-opacity': 0.55,
-    },
-  });
-  map.addLayer({
-    id: 'zones-line',
-    type: 'line',
-    source: 'zones',
-    paint: { 'line-color': ['get', 'fill'], 'line-width': 1.5 },
-  });
+  map.addSource('zone-counts', { type: 'geojson', data: emptyCollection() });
+  const canWrite = Boolean(map.getStyle().glyphs);
+  for (const { step, minzoom, maxzoom } of ZOOM_GROUPS) {
+    const range = { ...(minzoom != null && { minzoom }), ...(maxzoom != null && { maxzoom }) };
+    const filter = ['==', ['get', 'step'], step];
+    map.addLayer({
+      id: `zones-fill-${step}`,
+      type: 'fill',
+      source: 'zones',
+      filter,
+      ...range,
+      paint: { 'fill-color': ['get', 'fill'], 'fill-opacity': 0.55 },
+    });
+    map.addLayer({
+      id: `zones-line-${step}`,
+      type: 'line',
+      source: 'zones',
+      filter,
+      ...range,
+      paint: { 'line-color': ['get', 'fill'], 'line-width': 1.5 },
+    });
+    // Number of reports in the hexagon (needs the base map's fonts, so not on the plain fallback background).
+    if (canWrite) {
+      map.addLayer({
+        id: `zones-count-${step}`,
+        type: 'symbol',
+        source: 'zone-counts',
+        filter,
+        ...range,
+        layout: { 'text-field': ['get', 'count'], 'text-font': ['Noto Sans Bold'], 'text-size': 13, 'text-allow-overlap': true },
+        paint: { 'text-color': '#202124', 'text-halo-color': '#fff', 'text-halo-width': 1.5 },
+      });
+    }
+  }
   map.addSource('pick', { type: 'geojson', data: emptyCollection() });
   map.addLayer({
     id: 'pick',
@@ -305,23 +333,28 @@ function emptyCollection() {
 
 function updateMap() {
   if (!app.mapReady) return;
+  const base = app.bundle.instance.h3Resolution;
+  const reports = filterByService(app.reports, app.service).filter((r) => !isTooOld(r, app.now, app.rules));
   const features = [];
-  for (const city of app.bundle.cities) {
-    const cityReports = filterByService(
-      app.reports.filter((r) => r.city === city.id),
-      app.service,
-    );
-    for (const [zone, color] of zoneColors(cityReports, app.now, app.rules)) {
-      if (color === 'none') continue; // no report from the last month
-      const ring = cellToBoundary(zone, true);
-      features.push({
-        type: 'Feature',
-        properties: { zone, city: city.id, color, fill: COLORS[color] },
-        geometry: { type: 'Polygon', coordinates: [ring] },
-      });
+  const counts = [];
+  for (const { step } of ZOOM_GROUPS) {
+    const groups = new Map();
+    for (const r of reports) {
+      const cell = step === 0 ? r.zone : cellToParent(r.zone, base - step);
+      if (!groups.has(cell)) groups.set(cell, []);
+      groups.get(cell).push(r);
+    }
+    for (const [cell, list] of groups) {
+      const color = zoneColor(list, app.now, app.rules);
+      if (color === 'none') continue;
+      const props = { zone: cell, step, city: list[0].city, color, fill: COLORS[color], count: String(list.length) };
+      features.push({ type: 'Feature', properties: props, geometry: { type: 'Polygon', coordinates: [cellToBoundary(cell, true)] } });
+      const [lat, lng] = cellToLatLng(cell);
+      counts.push({ type: 'Feature', properties: props, geometry: { type: 'Point', coordinates: [lng, lat] } });
     }
   }
   app.map.getSource('zones').setData({ type: 'FeatureCollection', features });
+  app.map.getSource('zone-counts').setData({ type: 'FeatureCollection', features: counts });
 }
 
 function showPick(lngLat) {
@@ -339,8 +372,17 @@ function onMapClick(e) {
     return;
   }
   if (app.flow) return;
-  const hit = app.map.queryRenderedFeatures(e.point, { layers: ['zones-fill'] })[0];
-  if (hit) openZone(hit.properties.zone, hit.properties.city);
+  const layers = ZOOM_GROUPS.map((g) => `zones-fill-${g.step}`);
+  const hit = app.map.queryRenderedFeatures(e.point, { layers })[0];
+  if (!hit) return;
+  if (hit.properties.step === 0) {
+    openZone(hit.properties.zone, hit.properties.city);
+  } else {
+    // A group of zones: zoom in to see the zones inside it.
+    const [lat, lng] = cellToLatLng(hit.properties.zone);
+    const group = ZOOM_GROUPS.find((g) => g.step === hit.properties.step - 1);
+    app.map.easeTo({ center: [lng, lat], zoom: group.minzoom + 0.5 });
+  }
 }
 
 // ---------- zone sheet ----------
