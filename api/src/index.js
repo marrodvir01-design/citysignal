@@ -229,6 +229,13 @@ async function addEvent(request, env, id) {
   const report = { type: row.tipo, resolvedAt: row.resuelto };
   const type = body.type;
   if (!eventAllowed(report, type)) throw new ApiError('event_not_allowed');
+  if (type === 'metoo') {
+    // "Me too" only confirms from inside the report's zone; elsewhere the app makes a new report instead.
+    const lat = Number(body.lat);
+    const lng = Number(body.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) throw new ApiError('bad_location');
+    if (latLngToCell(lat, lng, instance.h3Resolution) !== row.zona) throw new ApiError('not_in_zone');
+  }
 
   const browser = await hashBrowser(env, body.browserId);
   const now = Date.now();

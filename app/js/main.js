@@ -17,7 +17,7 @@ import {
   zoneColors,
 } from '../shared/semaforo.js';
 import { cityForPoint } from '../shared/geo.js';
-import { cellToBoundary, cellToLatLng } from '../vendor/h3-js.es.js';
+import { cellToBoundary, cellToLatLng, latLngToCell } from '../vendor/h3-js.es.js';
 import { drawShareCard, shareCanvas } from './sharecard.js';
 
 const COLORS = { red: '#d93025', yellow: '#f2b705', green: '#1e8e3e', none: '#9aa0a6' };
@@ -459,7 +459,7 @@ function reportRow(r, { withMeToo = false } = {}) {
             class: 'btn btn-small',
             onclick: async (ev) => {
               ev.currentTarget.disabled = true;
-              await sendEvent(r.id, 'metoo');
+              await meToo(r);
               closeSheet();
             },
           },
@@ -479,6 +479,58 @@ async function sendEvent(id, type, value) {
   } catch (err) {
     toast(t(`errors.${err.code || 'server_error'}`));
     return null;
+  }
+}
+
+/** The person's location as [lng, lat]. */
+function currentPosition() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) return reject(new Error('no geolocation'));
+    navigator.geolocation.getCurrentPosition(
+      (pos) => resolve([pos.coords.longitude, pos.coords.latitude]),
+      reject,
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
+    );
+  });
+}
+
+/**
+ * "Me too": inside the report's zone it confirms the report and also counts as the person's own report.
+ * Outside that zone it only makes the same report at the person's own location.
+ */
+async function meToo(r) {
+  let point;
+  try {
+    point = await currentPosition();
+  } catch {
+    toast(t('zone.meTooNeedsLocation'));
+    return false;
+  }
+  if (!cityForPoint(point, app.bundle.cities)) {
+    toast(t('errors.outside_area'));
+    return false;
+  }
+  localeForPlace(point);
+  const [lng, lat] = point;
+  const here = latLngToCell(lat, lng, app.bundle.instance.h3Resolution) === r.zone;
+  try {
+    if (here) {
+      try {
+        await app.store.addEvent(r.id, 'metoo', undefined, { lat, lng });
+      } catch (err) {
+        if (!['already_done', 'own_report'].includes(err.code)) throw err;
+      }
+    }
+    const turnstileToken = await turnstile();
+    const created = await app.store.create({ lat, lng, service: r.service, state: r.state, turnstileToken });
+    mine.add(created.id);
+    done.add(r.id, 'metoo');
+    toast(t(here ? 'zone.meTooHere' : 'zone.meTooYourPlace'));
+    await refresh();
+    return true;
+  } catch (err) {
+    toast(t(`errors.${err.code || 'server_error'}`));
+    return false;
   }
 }
 
@@ -887,7 +939,11 @@ async function reportPage(id) {
           label,
         );
   if (report.type !== 'positive' && !report.resolvedAt) {
-    if (!isMine) actions.push(action('metoo', t('zone.meToo'), true));
+    if (!isMine && !done.has(report.id, 'metoo')) {
+      actions.push(
+        el('button', { class: 'btn btn-primary', onclick: async () => (await meToo(report)) && route() }, t('zone.meToo')),
+      );
+    }
     actions.push(action('resolved', t('detail.saysResolved')));
     actions.push(action('agency_resolved', t('detail.agencyResolvedButton')));
   }

@@ -77,10 +77,11 @@ class ApiStore {
     });
   }
 
-  addEvent(id, type, value) {
+  /** `where` ({ lat, lng }) is required for "me too": it only counts from inside the report's zone. */
+  addEvent(id, type, value, where) {
     return this.#request(`api/reports/${encodeURIComponent(id)}/events`, {
       method: 'POST',
-      body: { type, value, browserId: browserId() },
+      body: { type, value, browserId: browserId(), lat: where?.lat, lng: where?.lng },
     });
   }
 
@@ -177,11 +178,17 @@ class LocalStore {
     return this.get(report.id);
   }
 
-  async addEvent(id, type, value) {
+  async addEvent(id, type, value, where) {
     const reports = this.#load();
     const report = reports.find((r) => r.id === id);
     if (!report) throw new StoreError('not_found');
     if (!eventAllowed(report, type)) throw new StoreError('event_not_allowed');
+    if (type === 'metoo') {
+      const lat = Number(where?.lat);
+      const lng = Number(where?.lng);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) throw new StoreError('bad_location');
+      if (latLngToCell(lat, lng, this.bundle.instance.h3Resolution) !== report.zone) throw new StoreError('not_in_zone');
+    }
     const me = browserId();
     if (report.events.some((e) => e.type === type && e.browser === me)) throw new StoreError('already_done');
     if (type === 'metoo' && report.reporter === me) throw new StoreError('own_report');
