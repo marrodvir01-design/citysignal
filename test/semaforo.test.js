@@ -18,12 +18,12 @@ test('status reports stop counting after 72 hours', () => {
   assert.equal(isActive(report({ createdAt: now - 72 * HOUR }), now), false);
 });
 
-test('a later "service is back" report closes earlier outages in the same zone and service', () => {
+test('a later "it is back" report mixes in instead of erasing the outage, which still ends at 72 hours', () => {
   const outage = report({ createdAt: now - 5 * HOUR });
   const back = report({ type: 'positive', state: 'ya_tengo_agua', createdAt: now - HOUR });
-  assert.equal(activeReports([outage, back], now).length, 0);
-  const powerOutage = report({ service: 'luz', state: 'sin_luz', createdAt: now - 5 * HOUR });
-  assert.equal(activeReports([powerOutage, back], now).length, 1);
+  assert.equal(activeReports([outage, back], now).length, 1);
+  assert.equal(zoneColor([outage, back], now), 'lime');
+  assert.equal(zoneColor([{ ...outage, createdAt: now - 72 * HOUR }, back], now), 'green');
 });
 
 test('unconfirmed problems expire after 14 days; confirmed ones stay open', () => {
@@ -34,11 +34,18 @@ test('unconfirmed problems expire after 14 days; confirmed ones stay open', () =
   assert.equal(isActive(report({ ...old, folio: '123456', resolvedAt: now - DAY }), now), false);
 });
 
-test('zone colors follow the plan thresholds', () => {
+test('zone color comes from the share of bad reports, capped by how many bad reports there are', () => {
+  const fine = (k) => many(k, { type: 'positive', state: 'agua_bien' });
+  assert.equal(zoneColor(fine(3), now), 'green');
+  assert.equal(zoneColor([...many(1), ...fine(4)], now), 'green'); // 20%
+  assert.equal(zoneColor([...many(1), ...fine(3)], now), 'lime'); // 25%
+  assert.equal(zoneColor([...many(1), ...fine(1)], now), 'lime'); // 50%
+  assert.equal(zoneColor([...many(2), ...fine(1)], now), 'yellow'); // 67%
+  assert.equal(zoneColor([...many(4), ...fine(1)], now), 'orange'); // 80%
+  assert.equal(zoneColor(many(1), now), 'yellow'); // 100%, but one report alone
+  assert.equal(zoneColor(many(3), now), 'orange');
   assert.equal(zoneColor(many(5), now), 'red');
-  assert.equal(zoneColor(many(4), now), 'yellow');
-  assert.equal(zoneColor(many(2), now), 'yellow');
-  assert.equal(zoneColor(many(1), now), 'none');
+  assert.equal(zoneColor([...many(9), ...fine(1)], now), 'red'); // 90%
   assert.equal(zoneColor([], now), 'none');
 });
 
@@ -50,16 +57,14 @@ test('every report stops counting on the map after a month, even with a folio', 
   const zone = [1, 2, 3, 4, 5].map(() => leak(29));
   assert.equal(zoneColor(zone, now), 'red');
   assert.equal(zoneColor(zone.map((r) => ({ ...r, createdAt: now - 31 * DAY })), now), 'none');
+  assert.equal(zoneColor(many(3, { createdAt: now - 4 * DAY }), now), 'green'); // outages expired
 });
 
-test('green when most recent reports say the service is back, or something was fixed lately', () => {
-  const back = many(2, { type: 'positive', state: 'ya_tengo_agua' });
-  const fine = many(2, { type: 'positive', state: 'agua_bien' });
-  assert.equal(zoneColor(fine, now), 'green');
-  assert.equal(zoneColor([report({ createdAt: now - 3 * HOUR }), ...back], now), 'green');
+test('green when the reports say the service is fine, or the failures were fixed', () => {
+  const back = many(4, { type: 'positive', state: 'ya_tengo_agua' });
+  assert.equal(zoneColor([report({ createdAt: now - 3 * HOUR }), ...back], now), 'green'); // 1 of 5 = 20%
   const fixed = report({ type: 'problem', state: 'fuga', createdAt: now - 10 * DAY, resolvedAt: now - 5 * DAY });
   assert.equal(zoneColor([fixed], now), 'green');
-  assert.equal(zoneColor([{ ...fixed, resolvedAt: now - 31 * DAY }], now), 'none');
 });
 
 test('city color: red when 1 in 10 colored zones is red', () => {
@@ -101,9 +106,9 @@ test('an updated report counts from the time of its last change', () => {
   assert.equal(zoneColor([back], now), 'green');
 });
 
-test('low pressure paints its zone yellow-green from the first report, unless something worse is active', () => {
+test('low pressure counts as half a failure, so alone it paints yellow-green', () => {
   assert.equal(zoneColor(many(1, { state: 'baja_presion' }), now), 'lime');
-  assert.equal(zoneColor(many(3, { state: 'baja_presion' }), now), 'lime');
+  assert.equal(zoneColor(many(5, { state: 'baja_presion' }), now), 'lime');
+  assert.equal(zoneColor([report({ state: 'baja_presion' }), report({ type: 'positive', state: 'agua_bien' })], now), 'lime');
   assert.equal(zoneColor([report({ state: 'baja_presion' }), report()], now), 'yellow');
-  assert.equal(zoneColor(many(5, { state: 'baja_presion' }), now), 'red');
 });

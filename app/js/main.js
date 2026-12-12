@@ -20,7 +20,7 @@ import { cityForPoint } from '../shared/geo.js';
 import { cellToBoundary, cellToLatLng, latLngToCell } from '../vendor/h3-js.es.js';
 import { drawShareCard, shareCanvas } from './sharecard.js';
 
-const COLORS = { red: '#d93025', yellow: '#f2b705', green: '#1e8e3e', lime: '#9bbf1f', none: '#f2c94c' };
+const COLORS = { red: '#d93025', orange: '#ef7d0b', yellow: '#f2b705', lime: '#9bbf1f', green: '#1e8e3e', none: '#9aa0a6' };
 const BLANK_STYLE = {
   version: 8,
   sources: {},
@@ -281,23 +281,14 @@ function addLayers() {
     source: 'zones',
     paint: {
       'fill-color': ['get', 'fill'],
-      'fill-opacity': ['case', ['==', ['get', 'color'], 'none'], 0.3, 0.55],
+      'fill-opacity': 0.55,
     },
   });
   map.addLayer({
     id: 'zones-line',
     type: 'line',
     source: 'zones',
-    filter: ['!=', ['get', 'color'], 'none'],
     paint: { 'line-color': ['get', 'fill'], 'line-width': 1.5 },
-  });
-  // "Few reports" zones: pale yellow with a dashed edge, a hint that still needs a neighbor to confirm it.
-  map.addLayer({
-    id: 'zones-line-few',
-    type: 'line',
-    source: 'zones',
-    filter: ['==', ['get', 'color'], 'none'],
-    paint: { 'line-color': '#c99a06', 'line-width': 1.5, 'line-dasharray': [2, 2] },
   });
   map.addSource('pick', { type: 'geojson', data: emptyCollection() });
   map.addLayer({
@@ -321,6 +312,7 @@ function updateMap() {
       app.service,
     );
     for (const [zone, color] of zoneColors(cityReports, app.now, app.rules)) {
+      if (color === 'none') continue; // no report from the last month
       const ring = cellToBoundary(zone, true);
       features.push({
         type: 'Feature',

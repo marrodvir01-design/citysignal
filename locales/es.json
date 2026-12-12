@@ -15,7 +15,7 @@
     "resetDemo": "Reiniciar datos de ejemplo"
   },
   "filters": { "all": "Todo", "allServices": "Todos los servicios" },
-  "colors": { "red": "Rojo", "yellow": "Amarillo", "green": "Verde", "lime": "Baja presión", "none": "Pocos reportes" },
+  "colors": { "red": "Rojo", "yellow": "Amarillo", "green": "Verde", "orange": "Naranja", "lime": "Verde amarillento", "none": "Sin reportes recientes" },
   "legend": { "green": "Bien", "yellow": "Algunas fallas", "red": "Muchas fallas" },
   "banner": { "today": "{city} hoy" },
   "cities": { "nuevo-laredo": "Nuevo Laredo", "laredo-tx": "Laredo, Texas" },

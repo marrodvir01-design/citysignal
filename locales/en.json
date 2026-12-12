@@ -15,7 +15,7 @@
     "resetDemo": "Reset sample data"
   },
   "filters": { "all": "All", "allServices": "All services" },
-  "colors": { "red": "Red", "yellow": "Yellow", "green": "Green", "lime": "Low pressure", "none": "Few reports" },
+  "colors": { "red": "Red", "yellow": "Yellow", "green": "Green", "orange": "Orange", "lime": "Yellow-green", "none": "No recent reports" },
   "legend": { "green": "OK", "yellow": "Some outages", "red": "Many outages" },
   "banner": { "today": "{city} today" },
   "cities": { "nuevo-laredo": "Nuevo Laredo", "laredo-tx": "Laredo, Texas" },

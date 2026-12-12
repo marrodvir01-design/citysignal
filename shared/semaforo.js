@@ -10,14 +10,23 @@ export const DEFAULT_RULES = {
   unconfirmedProblemDays: 14,
   confirmationsNeeded: 2,
   resolveVotesNeeded: 2,
-  redMinActive: 5,
-  yellowMinActive: 2,
+  // Bad reports needed before a zone can turn orange or red (one or two reports alone stay yellow at most).
+  orangeMinBad: 3,
+  redMinBad: 5,
   reportMaxDays: 30,
   greenWindowDays: 30,
   cityRedShare: 0.1,
-  // States that paint a zone yellow-green ('lime') from the first report, when nothing worse is active there.
-  limeStates: ['baja_presion'],
+  // Milder failures count as half a bad report when mixing good and bad reports.
+  halfStates: ['baja_presion', 'variaciones', 'turbia'],
+  // Share of "bad" in a zone (0 to 1) where each color starts; below lime it is green.
+  shareSteps: { lime: 0.25, yellow: 0.5, orange: 0.75, red: 0.9 },
 };
+
+/** How bad one report is: 0 for "it's fine", 0.5 for milder failures, 1 for the rest. */
+export function severity(report, rules = DEFAULT_RULES) {
+  if (report.type === 'positive') return 0;
+  return rules.halfStates.includes(report.state) ? 0.5 : 1;
+}
 
 /**
  * A report as the app and the API exchange it:
@@ -35,14 +44,6 @@ export function isConfirmed(report, rules = DEFAULT_RULES) {
   return Boolean(report.folio) || (report.confirmations || 0) >= rules.confirmationsNeeded;
 }
 
-/** True when a later "service is back" report in the same zone and service closes this one. */
-export function isClosedByPositive(report, sameZoneService) {
-  if (report.type !== 'status') return false;
-  return sameZoneService.some(
-    (other) => other.type === 'positive' && stateSince(other) > stateSince(report),
-  );
-}
-
 /** Every report stops counting on the map after reportMaxDays (one month). It stays in the history. */
 export function isTooOld(report, now, rules = DEFAULT_RULES) {
   return now - stateSince(report) >= rules.reportMaxDays * DAY;
@@ -52,10 +53,9 @@ export function isActive(report, now, sameZoneService = [], rules = DEFAULT_RULE
   if (report.type === 'positive') return false;
   if (isTooOld(report, now, rules)) return false;
   if (report.resolvedAt) return false;
-  if (report.type === 'status') {
-    if (now - stateSince(report) >= rules.statusHours * HOUR) return false;
-    return !isClosedByPositive(report, sameZoneService);
-  }
+  // Outages count for 72 hours. A later "it's back" report doesn't erase them: it is mixed in (see zoneColor),
+  // and the outage stops counting when its 72 hours are up, so outages that were probably fixed don't pile up.
+  if (report.type === 'status') return now - stateSince(report) < rules.statusHours * HOUR;
   // problem
   if (isConfirmed(report, rules)) return true;
   return now - stateSince(report) < rules.unconfirmedProblemDays * DAY;
@@ -94,32 +94,28 @@ export function activeReports(zoneReports, now, rules = DEFAULT_RULES) {
 }
 
 /**
- * Color of one zone: 'red' | 'yellow' | 'lime' | 'green' | 'none'.
+ * Color of one zone: 'green' | 'lime' | 'yellow' | 'orange' | 'red', or 'none' when it has no report from the last month.
+ * Mixes the zone's counted reports: outages and problems still active, plus "it's fine" reports from the last 72 hours.
+ * share = average severity (0 = all fine, 1 = all full failures); the color comes from rules.shareSteps,
+ * capped by how many bad reports there are (rules.orangeMinBad, rules.redMinBad).
  * zoneReports must already be filtered to the service being shown.
  */
 export function zoneColor(allZoneReports, now, rules = DEFAULT_RULES) {
   const zoneReports = allZoneReports.filter((r) => !isTooOld(r, now, rules));
-  const active = activeReports(zoneReports, now, rules);
-  if (active.length >= rules.redMinActive) return 'red';
-  if (active.length > 0 && active.every((r) => rules.limeStates.includes(r.state))) return 'lime';
-  if (active.length >= rules.yellowMinActive) return 'yellow';
-
-  // Green: most recent reports say the service is back...
-  const recent = zoneReports.filter((r) => now - stateSince(r) < rules.statusHours * HOUR);
-  const positives = recent.filter((r) => r.type === 'positive').length;
-  if (positives > 0 && positives > recent.length / 2) return 'green';
-
-  // ...or nothing is active and something was fixed in the last 30 days.
-  if (active.length === 0) {
-    const window = rules.greenWindowDays * DAY;
-    const fixedRecently = zoneReports.some(
-      (r) =>
-        (r.resolvedAt && now - r.resolvedAt < window) ||
-        (r.type === 'positive' && now - stateSince(r) < window),
-    );
-    if (fixedRecently) return 'green';
-  }
-  return 'none';
+  if (zoneReports.length === 0) return 'none';
+  const counted = zoneReports.filter((r) =>
+    r.type === 'positive' ? now - stateSince(r) < rules.statusHours * HOUR : isActive(r, now, [], rules),
+  );
+  // Nothing counts any more: the failures expired or were fixed.
+  if (counted.length === 0) return 'green';
+  const share = counted.reduce((sum, r) => sum + severity(r, rules), 0) / counted.length;
+  const bad = counted.filter((r) => r.type !== 'positive').length;
+  const steps = rules.shareSteps;
+  if (share >= steps.red && bad >= rules.redMinBad) return 'red';
+  if (share > steps.orange && bad >= rules.orangeMinBad) return 'orange';
+  if (share > steps.yellow) return 'yellow';
+  if (share >= steps.lime) return 'lime';
+  return 'green';
 }
 
 /** Map of zone id -> color for the reports given (already filtered by city and service). */
@@ -138,7 +134,8 @@ export function cityColor(colors, rules = DEFAULT_RULES) {
   const reds = values.filter((c) => c === 'red').length;
   const yellows = values.filter((c) => c === 'yellow').length;
   if (reds / values.length >= rules.cityRedShare) return 'red';
-  if (reds + yellows > 0) return 'yellow';
+  const oranges = values.filter((c) => c === 'orange').length;
+  if (reds + oranges + yellows > 0) return 'yellow';
   return 'green';
 }
 
@@ -149,7 +146,7 @@ export function citySummary(reports, cityId, service, now, rules = DEFAULT_RULES
     service,
   );
   const colors = zoneColors(cityReports, now, rules);
-  const counts = { red: 0, yellow: 0, lime: 0, green: 0, none: 0 };
+  const counts = { red: 0, orange: 0, yellow: 0, lime: 0, green: 0, none: 0 };
   for (const c of colors.values()) counts[c] += 1;
   const active = [...groupByZone(cityReports).values()].reduce(
     (sum, list) => sum + activeReports(list, now, rules).length,
