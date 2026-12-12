@@ -15,8 +15,7 @@
     "resetDemo": "Reset sample data"
   },
   "filters": { "all": "All", "allServices": "All services" },
-  "colors": { "red": "Red", "yellow": "Yellow", "green": "Green", "none": "No color" },
-  "legend": { "none": "Few reports" },
+  "colors": { "red": "Red", "yellow": "Yellow", "green": "Green", "lime": "Low pressure", "none": "Few reports" },
   "banner": { "today": "{city} today" },
   "cities": { "nuevo-laredo": "Nuevo Laredo", "laredo-tx": "Laredo, Texas" },
   "services": { "agua": "Water", "luz": "Power", "drenaje": "Drainage" },

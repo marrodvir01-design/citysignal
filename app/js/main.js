@@ -20,7 +20,7 @@ import { cityForPoint } from '../shared/geo.js';
 import { cellToBoundary, cellToLatLng, latLngToCell } from '../vendor/h3-js.es.js';
 import { drawShareCard, shareCanvas } from './sharecard.js';
 
-const COLORS = { red: '#d93025', yellow: '#f2b705', green: '#1e8e3e', none: '#8e5bd4' };
+const COLORS = { red: '#d93025', yellow: '#f2b705', green: '#1e8e3e', lime: '#9bbf1f', none: '#f2c94c' };
 const BLANK_STYLE = {
   version: 8,
   sources: {},
@@ -182,11 +182,10 @@ function renderFilters() {
 
 function renderLegend() {
   document.getElementById('legend').replaceChildren(
-    ...['red', 'yellow', 'green'].map((c) =>
+    // 'none' zones have reports that don't change the color yet (one report alone, or old ones).
+    ...['red', 'yellow', 'lime', 'green', 'none'].map((c) =>
       el('span', { class: 'legend-item' }, el('i', { class: `dot dot-${c}` }), t(`colors.${c}`)),
     ),
-    // Purple zones have reports that don't change the color yet (one report alone, or old ones).
-    el('span', { class: 'legend-item' }, el('i', { class: 'dot dot-none' }), t('legend.none')),
   );
 }
 
@@ -282,14 +281,23 @@ function addLayers() {
     source: 'zones',
     paint: {
       'fill-color': ['get', 'fill'],
-      'fill-opacity': ['case', ['==', ['get', 'color'], 'none'], 0.35, 0.55],
+      'fill-opacity': ['case', ['==', ['get', 'color'], 'none'], 0.3, 0.55],
     },
   });
   map.addLayer({
     id: 'zones-line',
     type: 'line',
     source: 'zones',
+    filter: ['!=', ['get', 'color'], 'none'],
     paint: { 'line-color': ['get', 'fill'], 'line-width': 1.5 },
+  });
+  // "Few reports" zones: pale yellow with a dashed edge, a hint that still needs a neighbor to confirm it.
+  map.addLayer({
+    id: 'zones-line-few',
+    type: 'line',
+    source: 'zones',
+    filter: ['==', ['get', 'color'], 'none'],
+    paint: { 'line-color': '#c99a06', 'line-width': 1.5, 'line-dasharray': [2, 2] },
   });
   map.addSource('pick', { type: 'geojson', data: emptyCollection() });
   map.addLayer({

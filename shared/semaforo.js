@@ -15,6 +15,8 @@ export const DEFAULT_RULES = {
   reportMaxDays: 30,
   greenWindowDays: 30,
   cityRedShare: 0.1,
+  // States that paint a zone yellow-green ('lime') from the first report, when nothing worse is active there.
+  limeStates: ['baja_presion'],
 };
 
 /**
@@ -92,13 +94,14 @@ export function activeReports(zoneReports, now, rules = DEFAULT_RULES) {
 }
 
 /**
- * Color of one zone: 'red' | 'yellow' | 'green' | 'none'.
+ * Color of one zone: 'red' | 'yellow' | 'lime' | 'green' | 'none'.
  * zoneReports must already be filtered to the service being shown.
  */
 export function zoneColor(allZoneReports, now, rules = DEFAULT_RULES) {
   const zoneReports = allZoneReports.filter((r) => !isTooOld(r, now, rules));
   const active = activeReports(zoneReports, now, rules);
   if (active.length >= rules.redMinActive) return 'red';
+  if (active.length > 0 && active.every((r) => rules.limeStates.includes(r.state))) return 'lime';
   if (active.length >= rules.yellowMinActive) return 'yellow';
 
   // Green: most recent reports say the service is back...
@@ -146,7 +149,7 @@ export function citySummary(reports, cityId, service, now, rules = DEFAULT_RULES
     service,
   );
   const colors = zoneColors(cityReports, now, rules);
-  const counts = { red: 0, yellow: 0, green: 0, none: 0 };
+  const counts = { red: 0, yellow: 0, lime: 0, green: 0, none: 0 };
   for (const c of colors.values()) counts[c] += 1;
   const active = [...groupByZone(cityReports).values()].reduce(
     (sum, list) => sum + activeReports(list, now, rules).length,

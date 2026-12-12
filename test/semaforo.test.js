@@ -100,3 +100,10 @@ test('an updated report counts from the time of its last change', () => {
   const back = { ...r, type: 'positive', updatedAt: now - 600e3 };
   assert.equal(zoneColor([back], now), 'green');
 });
+
+test('low pressure paints its zone yellow-green from the first report, unless something worse is active', () => {
+  assert.equal(zoneColor(many(1, { state: 'baja_presion' }), now), 'lime');
+  assert.equal(zoneColor(many(3, { state: 'baja_presion' }), now), 'lime');
+  assert.equal(zoneColor([report({ state: 'baja_presion' }), report()], now), 'yellow');
+  assert.equal(zoneColor(many(5, { state: 'baja_presion' }), now), 'red');
+});

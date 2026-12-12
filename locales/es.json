@@ -15,8 +15,7 @@
     "resetDemo": "Reiniciar datos de ejemplo"
   },
   "filters": { "all": "Todo", "allServices": "Todos los servicios" },
-  "colors": { "red": "Rojo", "yellow": "Amarillo", "green": "Verde", "none": "Sin color" },
-  "legend": { "none": "Pocos reportes" },
+  "colors": { "red": "Rojo", "yellow": "Amarillo", "green": "Verde", "lime": "Baja presión", "none": "Pocos reportes" },
   "banner": { "today": "{city} hoy" },
   "cities": { "nuevo-laredo": "Nuevo Laredo", "laredo-tx": "Laredo, Texas" },
   "services": { "agua": "Agua", "luz": "Luz", "drenaje": "Drenaje" },
