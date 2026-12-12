@@ -185,6 +185,8 @@ function renderLegend() {
     ...['red', 'yellow', 'green'].map((c) =>
       el('span', { class: 'legend-item' }, el('i', { class: `dot dot-${c}` }), t(`colors.${c}`)),
     ),
+    // Gray zones have reports that don't change the color yet (one report alone, or old ones).
+    el('span', { class: 'legend-item' }, el('i', { class: 'dot dot-none' }), t('legend.none')),
   );
 }
 
