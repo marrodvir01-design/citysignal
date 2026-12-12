@@ -57,7 +57,8 @@ async function route(request, env, url) {
     if (method === 'POST') return json(await addComment(request, env, parts[2]), 201);
   }
   if (parts[1] === 'export.csv' && method === 'GET') return exportCsv(env);
-  if (parts[1] === 'daily-post' && method === 'GET') return json({ text: await dailyPostText(env, Date.now()) });
+  if (parts[1] === 'daily-post' && parts.length === 2 && method === 'GET') return json({ text: await dailyPostText(env, Date.now()) });
+  if (parts[1] === 'daily-post' && parts[2] === 'check' && method === 'GET') return json(await checkFacebook(env));
 
   throw new ApiError('not_found', 404);
 }
@@ -167,6 +168,35 @@ async function dailyPost(env, now) {
     console.error('facebook_post_failed', problem);
     await env.DB.prepare(`DELETE FROM publicaciones WHERE dia = ?1`).bind(day).run();
   }
+}
+
+/**
+ * Read-only check of the Facebook setup: whether the page id and token are set and whether the token
+ * can post to that page. Never returns the token itself.
+ */
+async function checkFacebook(env) {
+  const result = { pageIdSet: Boolean(env.FB_PAGE_ID), tokenSet: Boolean(env.FB_PAGE_TOKEN) };
+  if (!result.pageIdSet || !result.tokenSet) return result;
+  const token = encodeURIComponent(env.FB_PAGE_TOKEN);
+  try {
+    const [debug, page] = await Promise.all([
+      fetch(`https://graph.facebook.com/debug_token?input_token=${token}&access_token=${token}`).then((r) => r.json()),
+      fetch(`https://graph.facebook.com/me?fields=id,name&access_token=${token}`).then((r) => r.json()),
+    ]);
+    const d = debug.data || {};
+    result.valid = Boolean(d.is_valid);
+    result.type = d.type || null;
+    result.app = d.application || null;
+    result.expires = d.expires_at === 0 ? 'never' : d.expires_at ? new Date(d.expires_at * 1000).toISOString() : null;
+    result.canPost = Array.isArray(d.scopes) && d.scopes.includes('pages_manage_posts');
+    result.scopes = d.scopes || [];
+    result.pageName = page.name || null;
+    result.pageMatches = page.id === String(env.FB_PAGE_ID);
+    result.error = debug.error?.message || d.error?.message || page.error?.message || null;
+  } catch (err) {
+    result.error = String(err);
+  }
+  return result;
 }
 
 // ---------- zone comments ----------
