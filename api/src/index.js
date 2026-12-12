@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 import { latLngToCell, cellToLatLng } from 'h3-js';
+import puppeteer from '@cloudflare/puppeteer';
 import bundle from '../../dist/config/bundle.json';
 import { cityForPoint } from '../../shared/geo.js';
 import { DEFAULT_RULES, daysOpen, shouldResolve } from '../../shared/semaforo.js';
@@ -58,6 +59,8 @@ async function route(request, env, url) {
   }
   if (parts[1] === 'export.csv' && method === 'GET') return exportCsv(env);
   if (parts[1] === 'daily-post' && parts.length === 2 && method === 'GET') return json({ text: await dailyPostText(env, Date.now()) });
+  // Temporary: sample of the daily post's picture, to check it before the first photo post. Cached 15 minutes.
+  if (parts[1] === 'daily-post' && parts[2] === 'image' && method === 'GET') return dailyImagePreview(request, env);
   if (parts[1] === 'daily-post' && parts[2] === 'check' && method === 'GET') return json(await checkFacebook(env));
 
   throw new ApiError('not_found', 404);
@@ -137,8 +140,59 @@ async function dailyPostText(env, now) {
   });
 }
 
+async function dailyImagePreview(request, env) {
+  const cache = caches.default;
+  const key = new Request(new URL('/api/daily-post/image', request.url).toString());
+  const hit = await cache.match(key);
+  if (hit) return hit;
+  const res = new Response(await mapImage(env), {
+    headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=900' },
+  });
+  await cache.put(key, res.clone());
+  return res;
+}
+
 /**
- * Posts the summary of the map to the Facebook page, once a day at instance.dailyPostHour local time.
+ * Takes a picture of the map as it is now: opens the site's capture view (?captura=es) in a headless
+ * browser (Cloudflare Browser Rendering, the BROWSER binding) and returns a JPEG.
+ */
+async function mapImage(env) {
+  if (!env.BROWSER) throw new Error('no BROWSER binding');
+  const browser = await puppeteer.launch(env.BROWSER);
+  try {
+    const page = await browser.newPage();
+    await page.setViewport({ width: 1080, height: 1080 });
+    await page.goto(`${instance.publicUrl}/?captura=es`, { waitUntil: 'networkidle0', timeout: 30000 });
+    await page.waitForSelector('body[data-listo="1"]', { timeout: 20000 });
+    return await page.screenshot({ type: 'jpeg', quality: 85 });
+  } finally {
+    await browser.close();
+  }
+}
+
+/** Posts to the Facebook page: a photo with the text as its caption, or the text alone when there is no picture. */
+async function postToFacebook(env, text, image) {
+  const pageId = encodeURIComponent(env.FB_PAGE_ID);
+  let res;
+  if (image) {
+    const form = new FormData();
+    form.append('caption', text);
+    form.append('access_token', env.FB_PAGE_TOKEN);
+    form.append('source', new Blob([image], { type: 'image/jpeg' }), 'mapa.jpg');
+    res = await fetch(`https://graph.facebook.com/${pageId}/photos`, { method: 'POST', body: form });
+  } else {
+    const body = new URLSearchParams({ message: text, link: instance.publicUrl, access_token: env.FB_PAGE_TOKEN });
+    res = await fetch(`https://graph.facebook.com/${pageId}/feed`, { method: 'POST', body });
+  }
+  if (!res.ok) {
+    const detail = await res.json().catch(() => ({}));
+    throw new Error(`${res.status} ${detail.error?.message || ''}`);
+  }
+}
+
+/**
+ * Posts the summary of the map to the Facebook page, once a day at instance.dailyPostHour local time,
+ * with a picture of the map and the link inside the text. If the picture can't be made, posts the text alone.
  * Does nothing unless the FB_PAGE_ID variable and the FB_PAGE_TOKEN secret are set in Cloudflare.
  */
 async function dailyPost(env, now) {
@@ -149,23 +203,17 @@ async function dailyPost(env, now) {
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS publicaciones (dia TEXT PRIMARY KEY, fecha INTEGER NOT NULL)`).run();
   const claimed = await env.DB.prepare(`INSERT OR IGNORE INTO publicaciones (dia, fecha) VALUES (?1, ?2)`).bind(day, now).run();
   if (!claimed.meta.changes) return;
-  const body = new URLSearchParams({
-    message: await dailyPostText(env, now),
-    link: instance.publicUrl,
-    access_token: env.FB_PAGE_TOKEN,
-  });
-  let problem = null;
+  const text = await dailyPostText(env, now);
+  let image = null;
   try {
-    const res = await fetch(`https://graph.facebook.com/${encodeURIComponent(env.FB_PAGE_ID)}/feed`, { method: 'POST', body });
-    if (!res.ok) {
-      const detail = await res.json().catch(() => ({}));
-      problem = `${res.status} ${detail.error?.message || ''}`;
-    }
+    image = await mapImage(env);
   } catch (err) {
-    problem = String(err);
+    console.error('map_image_failed', String(err));
   }
-  if (problem) {
-    console.error('facebook_post_failed', problem);
+  try {
+    await postToFacebook(env, text, image);
+  } catch (err) {
+    console.error('facebook_post_failed', String(err));
     await env.DB.prepare(`DELETE FROM publicaciones WHERE dia = ?1`).bind(day).run();
   }
 }

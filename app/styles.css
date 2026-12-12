@@ -124,3 +124,10 @@ th, td { text-align: left; padding: 0.4rem 0.3rem; border-bottom: 1px solid var(
 .comment p { margin: 0 0 0.15rem; overflow-wrap: anywhere; }
 .comment { padding: 0.45rem 0; border-bottom: 1px solid var(--line); }
 .comment-form textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 0.5rem; border: 1px solid var(--line); border-radius: 10px; margin-top: 0.4rem; }
+
+/* Capture view (?captura=es) for the daily Facebook picture: only the banners, the map and the legend. */
+body.captura .top-actions,
+body.captura .filters,
+body.captura .fab,
+body.captura .demo,
+body.captura .maplibregl-ctrl-top-right { display: none !important; }

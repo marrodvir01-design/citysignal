@@ -3,6 +3,8 @@
 name = "citysignal"
 main = "api/src/index.js"
 compatibility_date = "2025-12-01"
+# Needed by the headless browser library (@cloudflare/puppeteer).
+compatibility_flags = ["nodejs_compat"]
 
 [build]
 command = "node scripts/build.mjs"
@@ -13,6 +15,11 @@ keep_vars = true
 # Daily Facebook post: 12:00 and 13:00 UTC are 7 AM in Nuevo Laredo in winter and in summer.
 [triggers]
 crons = ["0 12 * * *", "0 13 * * *"]
+
+# Headless browser (Cloudflare Browser Rendering, included in the free plan) that takes the picture of the map
+# for the daily Facebook post.
+[browser]
+binding = "BROWSER"
 
 [assets]
 directory = "./dist"

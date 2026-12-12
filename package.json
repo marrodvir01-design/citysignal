@@ -13,6 +13,7 @@
     "test": "node --test test/*.test.js"
   },
   "dependencies": {
+    "@cloudflare/puppeteer": "2.0.1",
     "h3-js": "4.5.0",
     "maplibre-gl": "5.24.1"
   },

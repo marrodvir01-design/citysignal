@@ -36,6 +36,10 @@ const BLANK_STYLE = {
   layers: [{ id: 'background', type: 'background', paint: { 'background-color': '#eef0f2' } }],
 };
 
+// ?captura=es opens a clean view of the map in that language, for the picture in the daily Facebook post:
+// no buttons, the map fitted to the zones with reports, and data-listo="1" on <body> once it is drawn.
+const CAPTURE = new URLSearchParams(location.search).get('captura');
+
 const app = {
   bundle: null,
   rules: DEFAULT_RULES,
@@ -57,12 +61,19 @@ async function boot() {
   app.bundle = await (await fetch('config/bundle.json')).json();
   const { instance } = app.bundle;
   app.rules = { ...DEFAULT_RULES, ...instance.rules };
-  await loadLocale(initialLocale(instance.locales, instance.defaultLocale));
+  const captureLocale = CAPTURE && instance.locales.includes(CAPTURE) ? CAPTURE : null;
+  if (CAPTURE) document.body.classList.add('captura');
+  await loadLocale(captureLocale || initialLocale(instance.locales, instance.defaultLocale));
   app.store = await createStore(app.bundle);
   document.title = instance.name;
   renderChrome();
   initMap();
   await refresh();
+  app.loaded = true;
+  if (CAPTURE) {
+    if (app.mapReady) fitCapture();
+    return;
+  }
   window.addEventListener('hashchange', route);
   route();
   localeFromAllowedLocation();
@@ -269,6 +280,7 @@ function initMap() {
     addLayers();
     app.mapReady = true;
     updateMap();
+    if (CAPTURE && app.loaded) fitCapture();
   });
   map.on('click', onMapClick);
 }
@@ -325,6 +337,24 @@ function addLayers() {
     source: 'pick',
     paint: { 'circle-radius': 9, 'circle-color': '#1a73e8', 'circle-stroke-color': '#fff', 'circle-stroke-width': 3 },
   });
+}
+
+/** Capture view: fits the map to the zones with reports (at least the default view), then marks the page ready. */
+function fitCapture() {
+  const map = app.map;
+  const points = app.reports.filter((r) => !isTooOld(r, app.now, app.rules)).map((r) => {
+    const [lat, lng] = cellToLatLng(r.zone);
+    return [lng, lat];
+  });
+  if (points.length) {
+    const bounds = new maplibregl.LngLatBounds(app.bundle.instance.map.center, app.bundle.instance.map.center);
+    for (const p of points) bounds.extend(p);
+    map.fitBounds(bounds, { padding: 70, maxZoom: app.bundle.instance.map.zoom, duration: 0 });
+  }
+  map.once('idle', () => {
+    document.body.dataset.listo = '1';
+  });
+  map.triggerRepaint();
 }
 
 function emptyCollection() {
