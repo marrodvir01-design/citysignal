@@ -182,9 +182,9 @@ function renderFilters() {
 
 function renderLegend() {
   document.getElementById('legend').replaceChildren(
-    // 'none' zones have reports that don't change the color yet (one report alone, or old ones).
-    ...['red', 'yellow', 'lime', 'green', 'none'].map((c) =>
-      el('span', { class: 'legend-item' }, el('i', { class: `dot dot-${c}` }), t(`colors.${c}`)),
+    // Only the three traffic-light colors, each with what it means.
+    ...['green', 'yellow', 'red'].map((c) =>
+      el('span', { class: 'legend-item' }, el('i', { class: `dot dot-${c}` }), t(`legend.${c}`)),
     ),
   );
 }

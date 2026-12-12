@@ -16,6 +16,7 @@
   },
   "filters": { "all": "Todo", "allServices": "Todos los servicios" },
   "colors": { "red": "Rojo", "yellow": "Amarillo", "green": "Verde", "lime": "Baja presión", "none": "Pocos reportes" },
+  "legend": { "green": "Bien", "yellow": "Algunas fallas", "red": "Muchas fallas" },
   "banner": { "today": "{city} hoy" },
   "cities": { "nuevo-laredo": "Nuevo Laredo", "laredo-tx": "Laredo, Texas" },
   "services": { "agua": "Agua", "luz": "Luz", "drenaje": "Drenaje" },
