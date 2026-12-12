@@ -133,7 +133,8 @@ async function dailyPostText(env, now) {
     services,
     names: { cities: es.cities, services: es.services },
     timezone: POST_TIMEZONE,
-    url: instance.publicUrl,
+    // Full address with https so Facebook turns it into a link.
+    url: `${instance.publicUrl}/#/`,
     rules: RULES,
   });
 }
