@@ -67,3 +67,9 @@ CREATE TABLE IF NOT EXISTS cambios (
 );
 
 CREATE INDEX IF NOT EXISTS cambios_reporte ON cambios (reporte);
+
+-- One row per day the summary was posted to Facebook, so a repeated cron run doesn't post twice.
+CREATE TABLE IF NOT EXISTS publicaciones (
+  dia TEXT PRIMARY KEY,
+  fecha INTEGER NOT NULL
+);

@@ -7,6 +7,13 @@ compatibility_date = "2025-12-01"
 [build]
 command = "node scripts/build.mjs"
 
+# Keep variables set in the Cloudflare dashboard (like FB_PAGE_ID) when a push redeploys the Worker.
+keep_vars = true
+
+# Daily Facebook post: 12:00 and 13:00 UTC are 7 AM in Nuevo Laredo in winter and in summer.
+[triggers]
+crons = ["0 12 * * *", "0 13 * * *"]
+
 [assets]
 directory = "./dist"
 binding = "ASSETS"
@@ -21,3 +28,5 @@ database_id = "0ac8fce2-ecdf-4d4a-8011-461ee7f36d48"
 # Optional secrets for production (set with `wrangler secret put`):
 #   HASH_SALT         random string used to hash browser ids and IPs
 #   TURNSTILE_SECRET  Cloudflare Turnstile secret; when unset, the bot check is skipped
+#   FB_PAGE_TOKEN     Facebook page access token; with the FB_PAGE_ID variable, posts the map
+#                     summary to that page every morning. When either is unset, nothing is posted.

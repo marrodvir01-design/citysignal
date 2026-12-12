@@ -6,6 +6,8 @@ import { latLngToCell, cellToLatLng } from 'h3-js';
 import bundle from '../../dist/config/bundle.json';
 import { cityForPoint } from '../../shared/geo.js';
 import { DEFAULT_RULES, daysOpen, shouldResolve } from '../../shared/semaforo.js';
+import { buildDailyPost, localDate, localHour } from '../../shared/dailypost.js';
+import es from '../../locales/es.json';
 import { checkBrowserLimits, cleanComment, cleanFolio, eventAllowed, findState } from '../../shared/reports.js';
 
 const { instance, cities, services } = bundle;
@@ -25,6 +27,12 @@ export default {
       console.error(err);
       return json({ error: 'server_error' }, 500);
     }
+  },
+
+  // Cron (wrangler.toml [triggers]): runs at 12:00 and 13:00 UTC, which is 7 AM in Nuevo Laredo
+  // in winter and in summer; dailyPost only posts when the local hour is the configured one.
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(dailyPost(env, event.scheduledTime));
   },
 };
 
@@ -49,6 +57,7 @@ async function route(request, env, url) {
     if (method === 'POST') return json(await addComment(request, env, parts[2]), 201);
   }
   if (parts[1] === 'export.csv' && method === 'GET') return exportCsv(env);
+  if (parts[1] === 'daily-post' && method === 'GET') return json({ text: await dailyPostText(env, Date.now()) });
 
   throw new ApiError('not_found', 404);
 }
@@ -108,6 +117,56 @@ function toReport(row) {
     stillBroken: row.sigue_igual || 0,
     agencyResolvedAt: row.dependencia_resuelto || null,
   };
+}
+
+// ---------- daily Facebook post ----------
+
+const POST_TIMEZONE = cities[0].timezone;
+
+async function dailyPostText(env, now) {
+  const { reports } = await listReports(env);
+  return buildDailyPost(reports, now, {
+    title: instance.name,
+    cities,
+    services,
+    names: { cities: es.cities, services: es.services },
+    timezone: POST_TIMEZONE,
+    url: instance.publicUrl,
+    rules: RULES,
+  });
+}
+
+/**
+ * Posts the summary of the map to the Facebook page, once a day at instance.dailyPostHour local time.
+ * Does nothing unless the FB_PAGE_ID variable and the FB_PAGE_TOKEN secret are set in Cloudflare.
+ */
+async function dailyPost(env, now) {
+  if (!env.FB_PAGE_ID || !env.FB_PAGE_TOKEN) return;
+  if (localHour(now, POST_TIMEZONE) !== (instance.dailyPostHour ?? 7)) return;
+  // Crons can fire more than once; the date row makes sure only one post goes out per day.
+  const day = localDate(now, POST_TIMEZONE);
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS publicaciones (dia TEXT PRIMARY KEY, fecha INTEGER NOT NULL)`).run();
+  const claimed = await env.DB.prepare(`INSERT OR IGNORE INTO publicaciones (dia, fecha) VALUES (?1, ?2)`).bind(day, now).run();
+  if (!claimed.meta.changes) return;
+  const body = new URLSearchParams({
+    message: await dailyPostText(env, now),
+    link: instance.publicUrl,
+    access_token: env.FB_PAGE_TOKEN,
+  });
+  let problem = null;
+  try {
+    const res = await fetch(`https://graph.facebook.com/${encodeURIComponent(env.FB_PAGE_ID)}/feed`, { method: 'POST', body });
+    if (!res.ok) {
+      const detail = await res.json().catch(() => ({}));
+      problem = `${res.status} ${detail.error?.message || ''}`;
+    }
+  } catch (err) {
+    problem = String(err);
+  }
+  if (problem) {
+    console.error('facebook_post_failed', problem);
+    await env.DB.prepare(`DELETE FROM publicaciones WHERE dia = ?1`).bind(day).run();
+  }
 }
 
 // ---------- zone comments ----------

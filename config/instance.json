@@ -1,6 +1,8 @@
 {
   "id": "semaforo-laredo",
   "name": "Semáforo Laredo",
+  "publicUrl": "https://semaforolaredo.pages.dev",
+  "dailyPostHour": 7,
   "cities": ["nuevo-laredo", "laredo-tx"],
   "locales": ["es", "en"],
   "defaultLocale": "es",
