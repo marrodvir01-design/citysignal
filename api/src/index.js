@@ -62,6 +62,7 @@ async function route(request, env, url) {
   // Temporary: sample of the daily post's picture, to check it before the first photo post. Cached 15 minutes.
   if (parts[1] === 'daily-post' && parts[2] === 'image' && method === 'GET') return dailyImagePreview(request, env);
   if (parts[1] === 'daily-post' && parts[2] === 'check' && method === 'GET') return json(await checkFacebook(env));
+  if (parts[1] === 'launch-photo' && method === 'POST') return json(await launchPhoto(env));
 
   throw new ApiError('not_found', 404);
 }
@@ -215,6 +216,39 @@ async function dailyPost(env, now) {
   } catch (err) {
     console.error('facebook_post_failed', String(err));
     await env.DB.prepare(`DELETE FROM publicaciones WHERE dia = ?1`).bind(day).run();
+  }
+}
+
+// One-time launch post with a picture of the map, approved word for word by the maintainer.
+// Posts at most once (row 'lanzamiento-foto'). Temporary: removed right after it runs.
+const LAUNCH_TEXT =
+  '¡Arrancamos! Semáforo Laredo ya está en línea: un mapa donde los vecinos de los dos Laredos reportan si tienen agua, luz y drenaje. Cada zona se pinta como un semáforo: verde, todo bien; amarillo, algunas fallas; rojo, muchas fallas. Reportar toma unos segundos y no necesitas cuenta: semaforolaredo.pages.dev. Y desde mañana, todos los días a las 7 de la mañana, aquí vas a ver cómo amaneció la ciudad.';
+const FIRST_LAUNCH_POST = '1510726168790859_122094452229588463';
+
+async function launchPhoto(env) {
+  if (!env.FB_PAGE_ID || !env.FB_PAGE_TOKEN) return { posted: false, error: 'not_configured' };
+  const token = encodeURIComponent(env.FB_PAGE_TOKEN);
+  const old = await fetch(`https://graph.facebook.com/${FIRST_LAUNCH_POST}?fields=id&access_token=${token}`)
+    .then((r) => r.json())
+    .catch(() => ({}));
+  const result = { firstPostStillThere: Boolean(old.id) };
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS publicaciones (dia TEXT PRIMARY KEY, fecha INTEGER NOT NULL)`).run();
+  const claimed = await env.DB.prepare(`INSERT OR IGNORE INTO publicaciones (dia, fecha) VALUES ('lanzamiento-foto', ?1)`).bind(Date.now()).run();
+  if (!claimed.meta.changes) return { ...result, posted: false, error: 'already_posted' };
+  try {
+    const image = await mapImage(env);
+    const form = new FormData();
+    form.append('caption', LAUNCH_TEXT);
+    form.append('access_token', env.FB_PAGE_TOKEN);
+    form.append('source', new Blob([image], { type: 'image/jpeg' }), 'mapa.jpg');
+    const res = await fetch(`https://graph.facebook.com/${encodeURIComponent(env.FB_PAGE_ID)}/photos`, { method: 'POST', body: form });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && (data.post_id || data.id)) return { ...result, posted: true, postId: data.post_id || null, photoId: data.id || null };
+    await env.DB.prepare(`DELETE FROM publicaciones WHERE dia = 'lanzamiento-foto'`).run();
+    return { ...result, posted: false, error: data.error?.message || `status ${res.status}` };
+  } catch (err) {
+    await env.DB.prepare(`DELETE FROM publicaciones WHERE dia = 'lanzamiento-foto'`).run();
+    return { ...result, posted: false, error: String(err) };
   }
 }
 
