@@ -272,12 +272,7 @@ function addLayers() {
       features: app.bundle.cities.map((c) => ({ type: 'Feature', properties: { id: c.id }, geometry: c.boundary })),
     },
   });
-  map.addLayer({
-    id: 'cities-line',
-    type: 'line',
-    source: 'cities',
-    paint: { 'line-color': '#5f6368', 'line-width': 1.5, 'line-dasharray': [2, 2] },
-  });
+  // The city limits are hand-drawn and only decide which city a report belongs to, so they are not drawn.
   map.addSource('zones', { type: 'geojson', data: emptyCollection() });
   map.addLayer({
     id: 'zones-fill',
