@@ -17,6 +17,17 @@ It works for any city: cities, services and languages live in configuration file
 - **Daily post:** every morning at 7 AM (Nuevo Laredo time) the map summary can be posted automatically to the project's Facebook page.
 - **Open data:** anyone can download all reports as CSV. No personal data is stored.
 
+## Results so far
+
+Semáforo Laredo went live on December 11, 2026. As of December 13, 2026:
+
+- **Reports:** 147 in total, 145 in Nuevo Laredo and 2 in Laredo, Texas.
+- **By service (Nuevo Laredo):** 88 water, 31 power and 26 drainage. Both Laredo, Texas reports are about water.
+- **Active problems:** 42 in Nuevo Laredo, none in Laredo, Texas.
+- **Comments:** 10, across 5 areas of Nuevo Laredo.
+
+These are totals only; the site stores no names, accounts or exact locations.
+
 ## How the traffic light works
 
 The city is split into [H3](https://h3geo.org) hexagons of about 0.7 km², so no report points to an exact home. For each hexagon and service:
@@ -105,6 +116,17 @@ Sirve para cualquier ciudad: ciudades, servicios e idiomas viven en archivos de 
 - **A quién reportar oficialmente:** para cada ciudad y servicio, la web dice a qué dependencia llamar y qué datos piden.
 - **Post diario:** cada mañana a las 7 am (hora de Nuevo Laredo) el resumen del mapa se puede publicar solo en la página de Facebook del proyecto.
 - **Datos abiertos:** cualquiera puede descargar todos los reportes en CSV. No se guardan datos personales.
+
+## Resultados hasta ahora
+
+Semáforo Laredo está en línea desde el 11 de diciembre de 2026. Al 13 de diciembre de 2026:
+
+- **Reportes:** 147 en total, 145 en Nuevo Laredo y 2 en Laredo, Texas.
+- **Por servicio (Nuevo Laredo):** 88 de agua, 31 de luz y 26 de drenaje. Los 2 de Laredo, Texas son de agua.
+- **Fallas activas:** 42 en Nuevo Laredo, ninguna en Laredo, Texas.
+- **Comentarios:** 10, en 5 zonas de Nuevo Laredo.
+
+Son solo totales; la web no guarda nombres, cuentas ni ubicaciones exactas.
 
 ## Cómo funciona el semáforo
 
