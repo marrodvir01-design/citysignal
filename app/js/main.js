@@ -149,7 +149,8 @@ function zoneTitle(tag, attrs, cityId, zone) {
   const node = el(tag, attrs, `${t(`cities.${cityId}`)} · ${t('zone.label', { id: shortZone(zone) })}`);
   if (app.mapReady) {
     const [lat, lng] = cellToLatLng(zone);
-    placeName(app.map, [lng, lat], locale()).then((name) => {
+    const sameCity = (p) => cityForPoint([p.lng, p.lat], app.bundle.cities) === cityId;
+    placeName(app.map, [lng, lat], locale(), sameCity, cityId).then((name) => {
       if (name) node.textContent = `${t(`cities.${cityId}`)} · ${name}`;
     });
   }

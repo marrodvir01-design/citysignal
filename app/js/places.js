@@ -10,14 +10,17 @@ const CLASSES = new Set(['neighbourhood', 'quarter', 'suburb']);
 const tileCache = new Map(); // tile url -> Promise<places[]>
 const nameCache = new Map(); // "lng,lat,locale" -> Promise<string|null>
 
-/** Closest neighborhood name to [lng, lat], or null when none is near or the tiles can't be read. */
-export function placeName(map, [lng, lat], locale) {
-  const key = `${lng.toFixed(5)},${lat.toFixed(5)},${locale}`;
-  if (!nameCache.has(key)) nameCache.set(key, findName(map, lng, lat, locale).catch(() => null));
+/**
+ * Closest neighborhood name to [lng, lat], or null when none is near or the tiles can't be read.
+ * `accept(place)` can drop labels, e.g. ones across the border in another city.
+ */
+export function placeName(map, [lng, lat], locale, accept = () => true, cacheKey = '') {
+  const key = `${lng.toFixed(5)},${lat.toFixed(5)},${locale},${cacheKey}`;
+  if (!nameCache.has(key)) nameCache.set(key, findName(map, lng, lat, locale, accept).catch(() => null));
   return nameCache.get(key);
 }
 
-async function findName(map, lng, lat, locale) {
+async function findName(map, lng, lat, locale, accept) {
   const template = tileTemplate(map);
   if (!template) return null;
   const dLat = MAX_METERS / 111320;
@@ -29,6 +32,7 @@ async function findName(map, lng, lat, locale) {
   const places = (await Promise.all(tiles.map(([x, y]) => tilePlaces(template, x, y)))).flat();
   let best = null;
   for (const p of places) {
+    if (!accept(p)) continue;
     const d = meters(lng, lat, p.lng, p.lat);
     if (d <= MAX_METERS && (!best || d < best.d)) best = { d, p };
   }
