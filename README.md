@@ -42,6 +42,16 @@ The city is split into [H3](https://h3geo.org) hexagons of about 0.7 km², so no
 
 All of these numbers are in `config/instance.json` and `shared/semaforo.js`.
 
+## How zones get their names
+
+The map splits each city into same-size hexagon zones. Each zone takes the name of the colonia (neighborhood) that most businesses inside it list in their address, taken from a public business directory.
+
+- It is done once: `scripts/zone-names.mjs` reads the directory and writes a fixed file, `config/zone-names/<city>.json`. The page only reads that file and never looks anything up online.
+- Spellings that differ only in accents count as the same colonia.
+- A zone needs at least 3 businesses, and at least 2 for the winning colonia; otherwise it keeps its code, such as "Zone 1A2B".
+- A zone on the edge of two colonias shows only the one with more businesses.
+- Any city can do the same with its own directory.
+
 ## How it is built
 
 ```
@@ -94,9 +104,9 @@ Help is welcome, whether you code or not.
 - **Translate:** add or improve a file in `locales/`.
 - **Code:** fork the repository, make a branch, run `npm test`, and open a pull request explaining what changes for the person using the map. Keep it simple: no frameworks, no accounts, nothing that costs money to run.
 
-## Data credits
+## Data sources
 
-Colonia names in Nuevo Laredo: Fuente: INEGI, Directorio Estadístico Nacional de Unidades Económicas (DENUE) 11/2026, used under INEGI's free-use terms. CitySignal processed it: each zone shows the colonia that most businesses in it list in their address, so a zone on the edge of two colonias shows only one. This is not an INEGI product and INEGI does not endorse it.
+<sub>Nuevo Laredo colonia names: Fuente: INEGI, DENUE 11/2026, processed by CitySignal (not endorsed by INEGI).</sub>
 
 ## License
 
@@ -145,6 +155,16 @@ La ciudad se divide en hexágonos [H3](https://h3geo.org) de unos 0.7 km², para
 - Un reporte vivo por persona en cada zona y servicio (por navegador, y por IP durante 72 horas). Si vuelves a reportar, se actualiza tu reporte en vez de sumar otro.
 
 Todos estos números están en `config/instance.json` y `shared/semaforo.js`.
+
+## Cómo se nombran las zonas
+
+El mapa divide cada ciudad en zonas de hexágonos del mismo tamaño. Cada zona toma el nombre de la colonia que más negocios de esa zona ponen en su dirección, tomado de un directorio público de negocios.
+
+- Se hace una sola vez: `scripts/zone-names.mjs` lee el directorio y escribe un archivo fijo, `config/zone-names/<ciudad>.json`. La página solo lee ese archivo y no consulta nada en internet.
+- Los nombres que solo cambian en acentos cuentan como la misma colonia.
+- Una zona necesita al menos 3 negocios, y al menos 2 de la colonia ganadora; si no, se queda con su código, como "Zona 1A2B".
+- Una zona en la orilla de dos colonias muestra solo la que tiene más negocios.
+- Cualquier ciudad puede hacer lo mismo con su propio directorio.
 
 ## Cómo está hecho
 
@@ -198,9 +218,9 @@ Cualquier ayuda sirve, programes o no.
 - **Traducir:** agrega o mejora un archivo en `locales/`.
 - **Código:** haz un fork, crea una rama, corre `npm test` y abre un pull request que explique qué cambia para quien usa el mapa. Que siga siendo sencillo: sin frameworks, sin cuentas y sin nada que cueste dinero mantener.
 
-## Créditos de datos
+## Fuentes de datos
 
-Nombres de colonias en Nuevo Laredo: Fuente: INEGI, Directorio Estadístico Nacional de Unidades Económicas (DENUE) 11/2026, usado bajo los términos de libre uso del INEGI. CitySignal lo procesó: cada zona muestra la colonia que más negocios de esa zona ponen en su dirección, así que una zona en la orilla de dos colonias muestra solo una. No es un producto del INEGI ni lo respalda el INEGI.
+<sub>Nombres de colonias de Nuevo Laredo: Fuente: INEGI, DENUE 11/2026, procesado por CitySignal (no lo respalda el INEGI).</sub>
 
 ## Licencia
 
