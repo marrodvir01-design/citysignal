@@ -20,7 +20,6 @@ import {
 import { cityForPoint } from '../shared/geo.js';
 import { cellToBoundary, cellToLatLng, cellToParent, latLngToCell } from '../vendor/h3-js.es.js';
 import { drawShareCard, shareCanvas } from './sharecard.js';
-import { placeName } from './places.js';
 
 const COLORS = { red: '#d93025', orange: '#ef7d0b', yellow: '#f2b705', lime: '#9bbf1f', green: '#1e8e3e', none: '#9aa0a6' };
 // Zones grouped by zoom: up close each zone on its own; zoomed out, zones join into bigger hexagons
@@ -142,18 +141,6 @@ function stateLabel(report) {
 /** A short, readable zone code: H3 ids end in padding "f"s, so use the digits before them. */
 function shortZone(zone) {
   return zone.replace(/f+$/, '').slice(-4).toUpperCase();
-}
-
-/** "City · Zone 1234", then the neighborhood name in place of the zone code once it is found nearby. */
-function zoneTitle(tag, attrs, cityId, zone) {
-  const node = el(tag, attrs, `${t(`cities.${cityId}`)} · ${t('zone.label', { id: shortZone(zone) })}`);
-  if (app.mapReady) {
-    const [lat, lng] = cellToLatLng(zone);
-    placeName(app.map, [lng, lat], locale()).then((name) => {
-      if (name) node.textContent = `${t(`cities.${cityId}`)} · ${name}`;
-    });
-  }
-  return node;
 }
 
 function serviceIcon(serviceId) {
@@ -448,10 +435,11 @@ function openZone(zone, cityId) {
     el(
       'div',
       {},
-      zoneTitle('h2', {}, cityId, zone),
+      el('h2', {}, `${t(`cities.${cityId}`)} · ${t('zone.label', { id: shortZone(zone) })}`),
       el('p', { class: `pill pill-${color}` }, t(`colors.${color}`)),
       el('p', { class: 'muted' }, t('zone.activeCount', { n: active.length })),
       rows.length ? el('ul', { class: 'list' }, rows) : el('p', {}, t('zone.empty')),
+      el('p', { class: 'muted small' }, t('zone.nameSoon')),
       zoneHistory(zoneReports, [...active, ...recentPositive]),
       zoneComments(zone),
     ),
@@ -1099,7 +1087,7 @@ async function reportPage(id) {
     'article',
     { class: 'detail' },
     el('h1', {}, `${serviceIcon(report.service)} ${stateLabel(report)}`),
-    zoneTitle('p', { class: 'muted' }, report.city, report.zone),
+    el('p', { class: 'muted' }, `${t(`cities.${report.city}`)} · ${t('zone.label', { id: shortZone(report.zone) })}`),
     el('p', { class: 'pill' }, status),
     summary.length ? el('p', { class: 'summary' }, summary.join(' ')) : null,
     actions.filter(Boolean).length ? el('div', { class: 'inline wrap' }, actions) : null,
