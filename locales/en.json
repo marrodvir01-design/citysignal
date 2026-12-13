@@ -38,7 +38,6 @@
     "label": "Zone {id}",
     "activeCount": "Active reports: {n}",
     "empty": "No active reports in this zone.",
-    "nameSoon": "The neighborhood name will show here soon.",
     "confirmations": "{n} confirmations",
     "meToo": "Me too",
     "meTooHere": "Thanks. You confirmed it and it also counts as your report.",

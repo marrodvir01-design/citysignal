@@ -38,7 +38,6 @@
     "label": "Zona {id}",
     "activeCount": "Reportes activos: {n}",
     "empty": "No hay reportes activos en esta zona.",
-    "nameSoon": "Pronto se verá el nombre de la colonia o del barrio.",
     "confirmations": "{n} confirmaciones",
     "meToo": "A mí también",
     "meTooHere": "Gracias. Lo confirmaste y también quedó como tu reporte.",
