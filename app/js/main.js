@@ -143,6 +143,12 @@ function shortZone(zone) {
   return zone.replace(/f+$/, '').slice(-4).toUpperCase();
 }
 
+/** "City · Colonia" when the zone has a known name, else "City · Zone 1234". */
+function zoneTitle(cityId, zone) {
+  const name = cityById(cityId)?.zoneNames?.[zone];
+  return `${t(`cities.${cityId}`)} · ${name || t('zone.label', { id: shortZone(zone) })}`;
+}
+
 function serviceIcon(serviceId) {
   return app.bundle.services.find((s) => s.id === serviceId)?.icon || '•';
 }
@@ -263,7 +269,11 @@ function initMap() {
     style: instance.map.style,
     center: instance.map.center,
     zoom: instance.map.zoom,
-    attributionControl: { compact: true },
+    attributionControl: {
+      compact: true,
+      // Credit for the colonia names, as their source's terms ask.
+      customAttribution: [...new Set(app.bundle.cities.map((c) => c.zoneNamesSource).filter(Boolean))].map((s) => `${t('zone.namesCredit')}: ${s}`),
+    },
   });
   app.map = map;
   map.addControl(new maplibregl.NavigationControl({ showCompass: false }), 'top-right');
@@ -435,11 +445,10 @@ function openZone(zone, cityId) {
     el(
       'div',
       {},
-      el('h2', {}, `${t(`cities.${cityId}`)} · ${t('zone.label', { id: shortZone(zone) })}`),
+      el('h2', {}, zoneTitle(cityId, zone)),
       el('p', { class: `pill pill-${color}` }, t(`colors.${color}`)),
       el('p', { class: 'muted' }, t('zone.activeCount', { n: active.length })),
       rows.length ? el('ul', { class: 'list' }, rows) : el('p', {}, t('zone.empty')),
-      el('p', { class: 'muted small' }, t('zone.nameSoon')),
       zoneHistory(zoneReports, [...active, ...recentPositive]),
       zoneComments(zone),
     ),
@@ -1087,7 +1096,7 @@ async function reportPage(id) {
     'article',
     { class: 'detail' },
     el('h1', {}, `${serviceIcon(report.service)} ${stateLabel(report)}`),
-    el('p', { class: 'muted' }, `${t(`cities.${report.city}`)} · ${t('zone.label', { id: shortZone(report.zone) })}`),
+    el('p', { class: 'muted' }, zoneTitle(report.city, report.zone)),
     el('p', { class: 'pill' }, status),
     summary.length ? el('p', { class: 'summary' }, summary.join(' ')) : null,
     actions.filter(Boolean).length ? el('div', { class: 'inline wrap' }, actions) : null,

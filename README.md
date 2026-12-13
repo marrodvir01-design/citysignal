@@ -57,10 +57,10 @@ Browser ──► Cloudflare Pages (semaforolaredo.pages.dev) ──► Cloudfla
 | `app/` | The website: plain HTML, CSS and JavaScript, no framework. Map with [MapLibre](https://maplibre.org) and free [OpenFreeMap](https://openfreemap.org) tiles |
 | `api/` | The API, a Cloudflare Worker (`api/src/index.js`) with a D1 database; `api/schema.sql` creates the tables |
 | `shared/` | Code used by both the website and the API: traffic-light rules (`semaforo.js`), report checks, geography, the daily post text |
-| `config/` | The instance (`instance.json`), services (`services.json`) and one file per city in `config/cities/` (area, agencies, official channels) |
+| `config/` | The instance (`instance.json`), services (`services.json`), one file per city in `config/cities/` (area, agencies, official channels) and colonia names per zone in `config/zone-names/` |
 | `locales/` | Texts in each language (`es.json`, `en.json`) |
 | `pages/` | A small Cloudflare Pages project that forwards the public address to the Worker |
-| `scripts/` | Build (`build.mjs`) and the demo server (`serve.mjs`) |
+| `scripts/` | Build (`build.mjs`), the demo server (`serve.mjs`) and the one-time zone naming helper (`zone-names.mjs`) |
 | `test/` | Tests (`npm test`, Node's built-in test runner) |
 | `docs/` | [Deploying](docs/deploy.md) and [adding a city](docs/add-a-city.md) |
 
@@ -93,6 +93,10 @@ Help is welcome, whether you code or not.
 - **Add your city:** follow [docs/add-a-city.md](docs/add-a-city.md); it is mostly configuration.
 - **Translate:** add or improve a file in `locales/`.
 - **Code:** fork the repository, make a branch, run `npm test`, and open a pull request explaining what changes for the person using the map. Keep it simple: no frameworks, no accounts, nothing that costs money to run.
+
+## Data credits
+
+Colonia names in Nuevo Laredo: Fuente: INEGI, Directorio Estadístico Nacional de Unidades Económicas (DENUE) 11/2026, used under INEGI's free-use terms. CitySignal processed it: each zone shows the colonia that most businesses in it list in their address, so a zone on the edge of two colonias shows only one. This is not an INEGI product and INEGI does not endorse it.
 
 ## License
 
@@ -157,10 +161,10 @@ Navegador ──► Cloudflare Pages (semaforolaredo.pages.dev) ──► Cloudf
 | `app/` | La web: HTML, CSS y JavaScript simples, sin framework. Mapa con [MapLibre](https://maplibre.org) y mosaicos gratis de [OpenFreeMap](https://openfreemap.org) |
 | `api/` | La API, un Cloudflare Worker (`api/src/index.js`) con base de datos D1; `api/schema.sql` crea las tablas |
 | `shared/` | Código que usan la web y la API: reglas del semáforo (`semaforo.js`), validaciones, geografía y el texto del post diario |
-| `config/` | La instancia (`instance.json`), los servicios (`services.json`) y un archivo por ciudad en `config/cities/` (área, dependencias, canales oficiales) |
+| `config/` | La instancia (`instance.json`), los servicios (`services.json`), un archivo por ciudad en `config/cities/` (área, dependencias, canales oficiales) y los nombres de colonia por zona en `config/zone-names/` |
 | `locales/` | Los textos de cada idioma (`es.json`, `en.json`) |
 | `pages/` | Un proyecto pequeño de Cloudflare Pages que pasa la dirección pública al Worker |
-| `scripts/` | El armado (`build.mjs`) y el servidor de demostración (`serve.mjs`) |
+| `scripts/` | El armado (`build.mjs`), el servidor de demostración (`serve.mjs`) y la herramienta para nombrar zonas, que se corre una sola vez (`zone-names.mjs`) |
 | `test/` | Pruebas (`npm test`, con el corredor de pruebas de Node) |
 | `docs/` | [Publicar](docs/deploy.md) y [agregar una ciudad](docs/add-a-city.md) |
 
@@ -193,6 +197,10 @@ Cualquier ayuda sirve, programes o no.
 - **Agregar tu ciudad:** sigue [docs/add-a-city.md](docs/add-a-city.md); casi todo es configuración.
 - **Traducir:** agrega o mejora un archivo en `locales/`.
 - **Código:** haz un fork, crea una rama, corre `npm test` y abre un pull request que explique qué cambia para quien usa el mapa. Que siga siendo sencillo: sin frameworks, sin cuentas y sin nada que cueste dinero mantener.
+
+## Créditos de datos
+
+Nombres de colonias en Nuevo Laredo: Fuente: INEGI, Directorio Estadístico Nacional de Unidades Económicas (DENUE) 11/2026, usado bajo los términos de libre uso del INEGI. CitySignal lo procesó: cada zona muestra la colonia que más negocios de esa zona ponen en su dirección, así que una zona en la orilla de dos colonias muestra solo una. No es un producto del INEGI ni lo respalda el INEGI.
 
 ## Licencia
 

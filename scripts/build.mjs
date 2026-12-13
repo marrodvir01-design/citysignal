@@ -1,7 +1,7 @@
 // Builds the web app into dist/: app files, shared logic, translations, vendor libraries
 // and one config bundle (instance + cities + services). No bundler needed.
 // SPDX-License-Identifier: AGPL-3.0-only
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -20,6 +20,14 @@ cpSync(join(root, 'locales'), join(dist, 'locales'), { recursive: true });
 const instance = read('config/instance.json');
 const services = read('config/services.json');
 const cities = instance.cities.map((id) => read(`config/cities/${id}.json`));
+// Optional colonia/neighborhood names per zone (see scripts/zone-names.mjs).
+for (const city of cities) {
+  const file = `config/zone-names/${city.id}.json`;
+  if (!existsSync(join(root, file))) continue;
+  const { source, names } = read(file);
+  city.zoneNames = names;
+  city.zoneNamesSource = source;
+}
 
 // Basic checks so a new city or service fails loudly at build time.
 const problems = [];
