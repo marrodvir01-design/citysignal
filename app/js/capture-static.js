@@ -52,8 +52,8 @@ export function drawStaticMap({ container, points, center, maxZoom, padding = 70
   container.style.overflow = 'hidden';
   container.style.background = '#eef0f2';
 
-  // Base map tiles, at the zoom level just below and scaled up to the exact zoom.
-  const z = Math.max(0, Math.floor(zoom + 1));
+  // Base map tiles, at the zoom level just above and scaled down to the exact zoom, so labels stay sharp.
+  const z = Math.max(0, Math.ceil(zoom + 1));
   const size = TILE * 2 ** (zoom + 1 - z);
   const loads = [];
   for (let tx = Math.floor(left / size); tx <= Math.floor((left + width) / size); tx++) {
