@@ -60,6 +60,9 @@ async function route(request, env, url) {
   if (parts[1] === 'export.csv' && method === 'GET') return exportCsv(env);
   if (parts[1] === 'daily-post' && parts.length === 2 && method === 'GET') return json({ text: await dailyPostText(env, Date.now()) });
   if (parts[1] === 'daily-post' && parts[2] === 'check' && method === 'GET') return json(await checkFacebook(env));
+  // Temporary, one time (Dec 14): list the page's latest posts, then replace today's text-only post with one with the map.
+  if (parts[1] === 'daily-post' && parts[2] === 'recent' && method === 'GET') return json(await recentPosts(env));
+  if (parts[1] === 'daily-post' && parts[2] === 'repost' && method === 'GET') return json(await repostToday(env, new URL(request.url).searchParams.get('id')));
 
   throw new ApiError('not_found', 404);
 }
@@ -213,6 +216,27 @@ async function dailyPost(env, now) {
     console.error('facebook_post_failed', String(err));
     await env.DB.prepare(`DELETE FROM publicaciones WHERE dia = ?1`).bind(day).run();
   }
+}
+
+async function recentPosts(env) {
+  const url = `https://graph.facebook.com/${encodeURIComponent(env.FB_PAGE_ID)}/posts?fields=id,created_time,message,full_picture&limit=5&access_token=${encodeURIComponent(env.FB_PAGE_TOKEN)}`;
+  const data = await (await fetch(url)).json();
+  if (data.error) return { error: data.error.message };
+  return { posts: (data.data || []).map((p) => ({ id: p.id, created: p.created_time, picture: Boolean(p.full_picture), start: (p.message || '').slice(0, 60) })) };
+}
+
+async function repostToday(env, id) {
+  const { posts, error } = await recentPosts(env);
+  if (error) return { error };
+  const old = posts.find((p) => p.id === id);
+  if (!old || old.picture || !old.created.startsWith('2026-12-14')) return { error: 'not_todays_text_post' };
+  const claimed = await env.DB.prepare(`INSERT OR IGNORE INTO publicaciones (dia, fecha) VALUES ('repost-2026-12-14', ?1)`).bind(Date.now()).run();
+  if (!claimed.meta.changes) return { error: 'already_done' };
+  const text = await dailyPostText(env, Date.now());
+  const image = await mapImage(env);
+  await postToFacebook(env, text, image);
+  const del = await fetch(`https://graph.facebook.com/${encodeURIComponent(id)}?access_token=${encodeURIComponent(env.FB_PAGE_TOKEN)}`, { method: 'DELETE' });
+  return { posted: true, deleted: (await del.json()).success === true, after: (await recentPosts(env)).posts };
 }
 
 /**
