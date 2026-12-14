@@ -60,8 +60,6 @@ async function route(request, env, url) {
   if (parts[1] === 'export.csv' && method === 'GET') return exportCsv(env);
   if (parts[1] === 'daily-post' && parts.length === 2 && method === 'GET') return json({ text: await dailyPostText(env, Date.now()) });
   if (parts[1] === 'daily-post' && parts[2] === 'check' && method === 'GET') return json(await checkFacebook(env));
-  // Temporary: try the daily post's picture without posting, to see why it failed. Cached 15 minutes.
-  if (parts[1] === 'daily-post' && parts[2] === 'image' && method === 'GET') return dailyImagePreview(request, env);
 
   throw new ApiError('not_found', 404);
 }
@@ -139,25 +137,6 @@ async function dailyPostText(env, now) {
     url: `${instance.publicUrl}/#/`,
     rules: RULES,
   });
-}
-
-async function dailyImagePreview(request, env) {
-  const cache = caches.default;
-  const key = new Request(new URL('/api/daily-post/image', request.url).toString());
-  const hit = await cache.match(key);
-  if (hit) return hit;
-  let res;
-  try {
-    res = new Response(await mapImage(env), {
-      headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=900' },
-    });
-  } catch (err) {
-    res = new Response(JSON.stringify({ error: String(err), page: err.pageLog || [] }), {
-      headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=900' },
-    });
-  }
-  await cache.put(key, res.clone());
-  return res;
 }
 
 /**
