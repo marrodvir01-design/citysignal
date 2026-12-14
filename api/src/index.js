@@ -60,6 +60,8 @@ async function route(request, env, url) {
   if (parts[1] === 'export.csv' && method === 'GET') return exportCsv(env);
   if (parts[1] === 'daily-post' && parts.length === 2 && method === 'GET') return json({ text: await dailyPostText(env, Date.now()) });
   if (parts[1] === 'daily-post' && parts[2] === 'check' && method === 'GET') return json(await checkFacebook(env));
+  // Temporary: try the daily post's picture without posting, to see why it failed. Cached 15 minutes.
+  if (parts[1] === 'daily-post' && parts[2] === 'image' && method === 'GET') return dailyImagePreview(request, env);
 
   throw new ApiError('not_found', 404);
 }
@@ -139,6 +141,25 @@ async function dailyPostText(env, now) {
   });
 }
 
+async function dailyImagePreview(request, env) {
+  const cache = caches.default;
+  const key = new Request(new URL('/api/daily-post/image', request.url).toString());
+  const hit = await cache.match(key);
+  if (hit) return hit;
+  let res;
+  try {
+    res = new Response(await mapImage(env), {
+      headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=900' },
+    });
+  } catch (err) {
+    res = new Response(JSON.stringify({ error: String(err), page: err.pageLog || [] }), {
+      headers: { 'content-type': 'application/json', 'cache-control': 'public, max-age=900' },
+    });
+  }
+  await cache.put(key, res.clone());
+  return res;
+}
+
 /**
  * Takes a picture of the map as it is now: opens the site's capture view (?captura=es) in a headless
  * browser (Cloudflare Browser Rendering, the BROWSER binding) and returns a JPEG.
@@ -148,10 +169,20 @@ async function mapImage(env) {
   const browser = await puppeteer.launch(env.BROWSER);
   try {
     const page = await browser.newPage();
-    await page.setViewport({ width: 1080, height: 1080 });
-    await page.goto(`${instance.publicUrl}/?captura=es`, { waitUntil: 'networkidle0', timeout: 30000 });
-    await page.waitForSelector('body[data-listo="1"]', { timeout: 20000 });
-    return await page.screenshot({ type: 'jpeg', quality: 85 });
+    // Page errors and failed requests, to explain a failure in the logs.
+    const pageLog = [];
+    page.on('pageerror', (e) => pageLog.push(`pageerror: ${e.message}`));
+    page.on('console', (m) => m.type() === 'error' && pageLog.push(`console: ${m.text()}`));
+    page.on('requestfailed', (r) => pageLog.push(`requestfailed: ${r.url()} ${r.failure()?.errorText || ''}`));
+    try {
+      await page.setViewport({ width: 1080, height: 1080 });
+      await page.goto(`${instance.publicUrl}/?captura=es`, { waitUntil: 'networkidle0', timeout: 30000 });
+      await page.waitForSelector('body[data-listo="1"]', { timeout: 20000 });
+      return await page.screenshot({ type: 'jpeg', quality: 85 });
+    } catch (err) {
+      err.pageLog = pageLog.slice(0, 20);
+      throw err;
+    }
   } finally {
     await browser.close();
   }
@@ -195,7 +226,7 @@ async function dailyPost(env, now) {
   try {
     image = await mapImage(env);
   } catch (err) {
-    console.error('map_image_failed', String(err));
+    console.error('map_image_failed', String(err), JSON.stringify(err.pageLog || []));
   }
   try {
     await postToFacebook(env, text, image);
