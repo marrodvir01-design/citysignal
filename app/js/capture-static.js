@@ -3,6 +3,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 const TILE = 256;
+// MapLibre's zoom levels count a 512 px world, raster tiles a 256 px one: use MapLibre's, so the same
+// zoom gives the same view as the live map.
+const WORLD = 512;
 const TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const TILES_CREDIT = '© OpenStreetMap';
 
@@ -17,10 +20,10 @@ export function hasWebGL() {
 }
 
 // Web Mercator, in pixels at zoom 0.
-const toX = (lng) => ((lng + 180) / 360) * TILE;
+const toX = (lng) => ((lng + 180) / 360) * WORLD;
 const toY = (lat) => {
   const s = Math.sin((lat * Math.PI) / 180);
-  return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * TILE;
+  return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * WORLD;
 };
 
 /**
@@ -50,8 +53,8 @@ export function drawStaticMap({ container, points, center, maxZoom, padding = 70
   container.style.background = '#eef0f2';
 
   // Base map tiles, at the zoom level just below and scaled up to the exact zoom.
-  const z = Math.max(0, Math.floor(zoom));
-  const size = TILE * 2 ** (zoom - z);
+  const z = Math.max(0, Math.floor(zoom + 1));
+  const size = TILE * 2 ** (zoom + 1 - z);
   const loads = [];
   for (let tx = Math.floor(left / size); tx <= Math.floor((left + width) / size); tx++) {
     for (let ty = Math.floor(top / size); ty <= Math.floor((top + height) / size); ty++) {
@@ -59,7 +62,7 @@ export function drawStaticMap({ container, points, center, maxZoom, padding = 70
       const img = new Image();
       img.alt = '';
       img.referrerPolicy = 'strict-origin-when-cross-origin';
-      img.style.cssText = `position:absolute;left:${tx * size - left}px;top:${ty * size - top}px;width:${size + 0.5}px;height:${size + 0.5}px`;
+      img.style.cssText = `position:absolute;left:${tx * size - left}px;top:${ty * size - top}px;width:${size + 0.5}px;height:${size + 0.5}px;filter:grayscale(1) brightness(1.12) contrast(0.8)`;
       loads.push(new Promise((done) => { img.onload = img.onerror = done; }));
       img.src = TILES.replace('{z}', z).replace('{x}', ((tx % 2 ** z) + 2 ** z) % 2 ** z).replace('{y}', ty);
       container.append(img);
