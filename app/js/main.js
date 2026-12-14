@@ -20,6 +20,7 @@ import {
 import { cityForPoint } from '../shared/geo.js';
 import { cellToBoundary, cellToLatLng, cellToParent, latLngToCell } from '../vendor/h3-js.es.js';
 import { drawShareCard, shareCanvas } from './sharecard.js';
+import { drawStaticMap, hasWebGL } from './capture-static.js';
 
 const COLORS = { red: '#d93025', orange: '#ef7d0b', yellow: '#f2b705', lime: '#9bbf1f', green: '#1e8e3e', none: '#9aa0a6' };
 // Zones grouped by zoom: up close each zone on its own; zoomed out, zones join into bigger hexagons
@@ -67,6 +68,12 @@ async function boot() {
   app.store = await createStore(app.bundle);
   document.title = instance.name;
   renderChrome();
+  if (CAPTURE && !hasWebGL()) {
+    await refresh();
+    await drawStaticCapture();
+    document.body.dataset.listo = '1';
+    return;
+  }
   initMap();
   await refresh();
   app.loaded = true;
@@ -371,8 +378,8 @@ function emptyCollection() {
   return { type: 'FeatureCollection', features: [] };
 }
 
-function updateMap() {
-  if (!app.mapReady) return;
+/** The hexagons and their counts for every zoom group, as the map's sources take them. */
+function mapFeatures() {
   const base = app.bundle.instance.h3Resolution;
   const reports = filterByService(app.reports, app.service).filter((r) => !isTooOld(r, app.now, app.rules));
   const features = [];
@@ -393,8 +400,36 @@ function updateMap() {
       counts.push({ type: 'Feature', properties: props, geometry: { type: 'Point', coordinates: [lng, lat] } });
     }
   }
+  return { features, counts };
+}
+
+function updateMap() {
+  if (!app.mapReady) return;
+  const { features, counts } = mapFeatures();
   app.map.getSource('zones').setData({ type: 'FeatureCollection', features });
   app.map.getSource('zone-counts').setData({ type: 'FeatureCollection', features: counts });
+}
+
+/** Capture view in a browser without WebGL: the same picture, drawn with plain tiles and SVG. */
+function drawStaticCapture() {
+  const { instance } = app.bundle;
+  const points = app.reports.filter((r) => !isTooOld(r, app.now, app.rules)).map((r) => {
+    const [lat, lng] = cellToLatLng(r.zone);
+    return [lng, lat];
+  });
+  const { features, counts } = mapFeatures();
+  const stepAt = (zoom) => ZOOM_GROUPS.find((g) => zoom >= (g.minzoom ?? -Infinity) && zoom < (g.maxzoom ?? Infinity)).step;
+  return drawStaticMap({
+    container: document.getElementById('map'),
+    points,
+    center: instance.map.center,
+    maxZoom: instance.map.zoom,
+    featuresFor: (zoom) => {
+      const step = stepAt(zoom);
+      return { features: features.filter((f) => f.properties.step === step), counts: counts.filter((f) => f.properties.step === step) };
+    },
+    credits: [...new Set(app.bundle.cities.map((c) => c.zoneNamesSource).filter(Boolean))].map((s) => `${t('zone.namesCredit')}: ${s}`),
+  });
 }
 
 function showPick(lngLat) {
