@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 
 const TILE = 256;
-const TILES = 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png';
-const TILES_CREDIT = '© OpenStreetMap © CARTO';
+const TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const TILES_CREDIT = '© OpenStreetMap';
 
 /** True when this browser can make a WebGL context, which MapLibre needs. */
 export function hasWebGL() {
@@ -58,9 +58,10 @@ export function drawStaticMap({ container, points, center, maxZoom, padding = 70
       if (ty < 0 || ty >= 2 ** z) continue;
       const img = new Image();
       img.alt = '';
+      img.referrerPolicy = 'strict-origin-when-cross-origin';
       img.style.cssText = `position:absolute;left:${tx * size - left}px;top:${ty * size - top}px;width:${size + 0.5}px;height:${size + 0.5}px`;
       loads.push(new Promise((done) => { img.onload = img.onerror = done; }));
-      img.src = TILES.replace('{s}', 'abcd'[(tx + ty) & 3]).replace('{z}', z).replace('{x}', ((tx % 2 ** z) + 2 ** z) % 2 ** z).replace('{y}', ty);
+      img.src = TILES.replace('{z}', z).replace('{x}', ((tx % 2 ** z) + 2 ** z) % 2 ** z).replace('{y}', ty);
       container.append(img);
     }
   }
