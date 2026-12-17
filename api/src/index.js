@@ -60,8 +60,6 @@ async function route(request, env, url) {
   if (parts[1] === 'export.csv' && method === 'GET') return exportCsv(env);
   if (parts[1] === 'daily-post' && parts.length === 2 && method === 'GET') return json({ text: await dailyPostText(env, Date.now()) });
   if (parts[1] === 'daily-post' && parts[2] === 'check' && method === 'GET') return json(await checkFacebook(env));
-  // Temporary, read-only: why did the picture fail? Recent posts and one try of the picture, nothing posted.
-  if (parts[1] === 'daily-post' && parts[2] === 'diag' && method === 'GET') return json(await diag(env));
 
   throw new ApiError('not_found', 404);
 }
@@ -157,8 +155,9 @@ async function mapImage(env) {
     page.on('requestfailed', (r) => pageLog.push(`requestfailed: ${r.url()} ${r.failure()?.errorText || ''}`));
     try {
       await page.setViewport({ width: 1080, height: 1080 });
-      await page.goto(`${instance.publicUrl}/?captura=es`, { waitUntil: 'networkidle0', timeout: 30000 });
-      await page.waitForSelector('body[data-listo="1"]', { timeout: 20000 });
+      // The page itself says when the map is drawn (data-listo), so don't also wait for every map tile to finish.
+      await page.goto(`${instance.publicUrl}/?captura=es`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+      await page.waitForSelector('body[data-listo="1"]', { timeout: 45000 });
       return await page.screenshot({ type: 'jpeg', quality: 85 });
     } catch (err) {
       err.pageLog = pageLog.slice(0, 20);
@@ -166,6 +165,19 @@ async function mapImage(env) {
     }
   } finally {
     await browser.close();
+  }
+}
+
+/** The picture of the map, trying a few times: Cloudflare's headless browser sometimes fails to start or load. */
+async function mapImageWithRetries(env, tries = 3) {
+  for (let i = 1; ; i++) {
+    try {
+      return await mapImage(env);
+    } catch (err) {
+      console.error('map_image_failed', `try ${i}/${tries}`, String(err), JSON.stringify(err.pageLog || []));
+      if (i >= tries) throw err;
+      await new Promise((done) => setTimeout(done, 20000));
+    }
   }
 }
 
@@ -190,47 +202,39 @@ async function postToFacebook(env, text, image) {
 }
 
 /**
- * Posts the summary of the map to the Facebook page, once a day at instance.dailyPostHour local time,
- * with a picture of the map and the link inside the text. If the picture can't be made, posts the text alone.
+ * Posts the summary of the map to the Facebook page, once a day during instance.dailyPostHour local time,
+ * as a picture of the map with the link inside the text. Crons fire every 10 minutes in that hour: if the
+ * picture can't be made, this run posts nothing and the next one tries again. Only the last run of the hour
+ * (minute 50) posts the text alone, so the day is never skipped.
  * Does nothing unless the FB_PAGE_ID variable and the FB_PAGE_TOKEN secret are set in Cloudflare.
  */
 async function dailyPost(env, now) {
   if (!env.FB_PAGE_ID || !env.FB_PAGE_TOKEN) return;
   if (localHour(now, POST_TIMEZONE) !== (instance.dailyPostHour ?? 7)) return;
-  // Crons can fire more than once; the date row makes sure only one post goes out per day.
+  const lastTry = new Date(now).getUTCMinutes() >= 50;
+  // The date row makes sure only one post goes out per day, even when runs overlap.
   const day = localDate(now, POST_TIMEZONE);
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS publicaciones (dia TEXT PRIMARY KEY, fecha INTEGER NOT NULL)`).run();
   const claimed = await env.DB.prepare(`INSERT OR IGNORE INTO publicaciones (dia, fecha) VALUES (?1, ?2)`).bind(day, now).run();
   if (!claimed.meta.changes) return;
-  const text = await dailyPostText(env, now);
+  const release = () => env.DB.prepare(`DELETE FROM publicaciones WHERE dia = ?1`).bind(day).run();
   let image = null;
   try {
-    image = await mapImage(env);
-  } catch (err) {
-    console.error('map_image_failed', String(err), JSON.stringify(err.pageLog || []));
+    image = await mapImageWithRetries(env);
+  } catch {
+    if (!lastTry) {
+      // No picture yet: free the day so the run 10 minutes from now tries again.
+      await release();
+      return;
+    }
+    console.error('daily_post_text_only', day);
   }
   try {
-    await postToFacebook(env, text, image);
+    await postToFacebook(env, await dailyPostText(env, Date.now()), image);
   } catch (err) {
     console.error('facebook_post_failed', String(err));
-    await env.DB.prepare(`DELETE FROM publicaciones WHERE dia = ?1`).bind(day).run();
+    await release();
   }
-}
-
-async function diag(env) {
-  const url = `https://graph.facebook.com/${encodeURIComponent(env.FB_PAGE_ID)}/posts?fields=id,created_time,full_picture&limit=6&access_token=${encodeURIComponent(env.FB_PAGE_TOKEN)}`;
-  const data = await (await fetch(url)).json();
-  const posts = (data.data || []).map((p) => `${p.created_time} ${p.full_picture ? 'foto' : 'TEXTO'}`);
-  const rows = (await env.DB.prepare(`SELECT dia, fecha FROM publicaciones ORDER BY fecha DESC LIMIT 6`).all()).results;
-  const started = Date.now();
-  let image;
-  try {
-    const jpg = await mapImage(env);
-    image = { ok: true, bytes: jpg.byteLength };
-  } catch (err) {
-    image = { ok: false, error: String(err), page: err.pageLog || [] };
-  }
-  return { posts, rows, image, ms: Date.now() - started };
 }
 
 /**
