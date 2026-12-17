@@ -60,6 +60,8 @@ async function route(request, env, url) {
   if (parts[1] === 'export.csv' && method === 'GET') return exportCsv(env);
   if (parts[1] === 'daily-post' && parts.length === 2 && method === 'GET') return json({ text: await dailyPostText(env, Date.now()) });
   if (parts[1] === 'daily-post' && parts[2] === 'check' && method === 'GET') return json(await checkFacebook(env));
+  // Temporary, read-only: why did the picture fail? Recent posts and one try of the picture, nothing posted.
+  if (parts[1] === 'daily-post' && parts[2] === 'diag' && method === 'GET') return json(await diag(env));
 
   throw new ApiError('not_found', 404);
 }
@@ -213,6 +215,22 @@ async function dailyPost(env, now) {
     console.error('facebook_post_failed', String(err));
     await env.DB.prepare(`DELETE FROM publicaciones WHERE dia = ?1`).bind(day).run();
   }
+}
+
+async function diag(env) {
+  const url = `https://graph.facebook.com/${encodeURIComponent(env.FB_PAGE_ID)}/posts?fields=id,created_time,full_picture&limit=6&access_token=${encodeURIComponent(env.FB_PAGE_TOKEN)}`;
+  const data = await (await fetch(url)).json();
+  const posts = (data.data || []).map((p) => `${p.created_time} ${p.full_picture ? 'foto' : 'TEXTO'}`);
+  const rows = (await env.DB.prepare(`SELECT dia, fecha FROM publicaciones ORDER BY fecha DESC LIMIT 6`).all()).results;
+  const started = Date.now();
+  let image;
+  try {
+    const jpg = await mapImage(env);
+    image = { ok: true, bytes: jpg.byteLength };
+  } catch (err) {
+    image = { ok: false, error: String(err), page: err.pageLog || [] };
+  }
+  return { posts, rows, image, ms: Date.now() - started };
 }
 
 /**
