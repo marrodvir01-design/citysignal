@@ -30,8 +30,8 @@ export default {
     }
   },
 
-  // Cron (wrangler.toml [triggers]): runs at 12:00 and 13:00 UTC, which is 7 AM in Nuevo Laredo
-  // in winter and in summer; dailyPost only posts when the local hour is the configured one.
+  // Cron (wrangler.toml [triggers]): every 10 minutes from 12:00 to 14:50 UTC, which covers 7:00 to 8:50 AM
+  // in Nuevo Laredo in winter and in summer; dailyPost only acts in those local hours.
   async scheduled(event, env, ctx) {
     ctx.waitUntil(dailyPost(env, event.scheduledTime));
   },
@@ -60,6 +60,9 @@ async function route(request, env, url) {
   if (parts[1] === 'export.csv' && method === 'GET') return exportCsv(env);
   if (parts[1] === 'daily-post' && parts.length === 2 && method === 'GET') return json({ text: await dailyPostText(env, Date.now()) });
   if (parts[1] === 'daily-post' && parts[2] === 'check' && method === 'GET') return json(await checkFacebook(env));
+  // Temporary, one time (Dec 17): list the page's latest posts, then replace today's text-only post with one with the map picture.
+  if (parts[1] === 'daily-post' && parts[2] === 'recent' && method === 'GET') return json(await recentPosts(env));
+  if (parts[1] === 'daily-post' && parts[2] === 'repost' && method === 'GET') return json(await repostToday(env, new URL(request.url).searchParams.get('id')));
 
   throw new ApiError('not_found', 404);
 }
@@ -202,32 +205,30 @@ async function postToFacebook(env, text, image) {
 }
 
 /**
- * Posts the summary of the map to the Facebook page, once a day during instance.dailyPostHour local time,
- * as a picture of the map with the link inside the text. Crons fire every 10 minutes in that hour: if the
- * picture can't be made, this run posts nothing and the next one tries again. Only the last run of the hour
- * (minute 50) posts the text alone, so the day is never skipped.
+ * Posts the summary of the map to the Facebook page, once a day, as a picture of the map with the link inside
+ * the text. It never posts without the picture: crons fire every 10 minutes from instance.dailyPostHour local
+ * time until the end of the next hour (7:00 to 8:50 by default), and a run that can't make the picture posts
+ * nothing so the next run tries again. If the picture fails in every run, that day has no post.
  * Does nothing unless the FB_PAGE_ID variable and the FB_PAGE_TOKEN secret are set in Cloudflare.
  */
 async function dailyPost(env, now) {
   if (!env.FB_PAGE_ID || !env.FB_PAGE_TOKEN) return;
-  if (localHour(now, POST_TIMEZONE) !== (instance.dailyPostHour ?? 7)) return;
-  const lastTry = new Date(now).getUTCMinutes() >= 50;
+  const firstHour = instance.dailyPostHour ?? 7;
+  const hour = localHour(now, POST_TIMEZONE);
+  if (hour !== firstHour && hour !== firstHour + 1) return;
   // The date row makes sure only one post goes out per day, even when runs overlap.
   const day = localDate(now, POST_TIMEZONE);
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS publicaciones (dia TEXT PRIMARY KEY, fecha INTEGER NOT NULL)`).run();
   const claimed = await env.DB.prepare(`INSERT OR IGNORE INTO publicaciones (dia, fecha) VALUES (?1, ?2)`).bind(day, now).run();
   if (!claimed.meta.changes) return;
   const release = () => env.DB.prepare(`DELETE FROM publicaciones WHERE dia = ?1`).bind(day).run();
-  let image = null;
+  let image;
   try {
     image = await mapImageWithRetries(env);
   } catch {
-    if (!lastTry) {
-      // No picture yet: free the day so the run 10 minutes from now tries again.
-      await release();
-      return;
-    }
-    console.error('daily_post_text_only', day);
+    // No picture yet: free the day so the run 10 minutes from now tries again.
+    await release();
+    return;
   }
   try {
     await postToFacebook(env, await dailyPostText(env, Date.now()), image);
@@ -235,6 +236,32 @@ async function dailyPost(env, now) {
     console.error('facebook_post_failed', String(err));
     await release();
   }
+}
+
+async function recentPosts(env) {
+  const url = `https://graph.facebook.com/${encodeURIComponent(env.FB_PAGE_ID)}/posts?fields=id,created_time,message,full_picture&limit=5&access_token=${encodeURIComponent(env.FB_PAGE_TOKEN)}`;
+  const data = await (await fetch(url)).json();
+  if (data.error) return { error: data.error.message };
+  return { posts: (data.data || []).map((p) => ({ id: p.id, created: p.created_time, picture: Boolean(p.full_picture), start: (p.message || '').slice(0, 60) })) };
+}
+
+async function repostToday(env, id) {
+  const { posts, error } = await recentPosts(env);
+  if (error) return { error };
+  const old = posts.find((p) => p.id === id);
+  if (!old || !old.created.startsWith('2026-12-17') || old.picture) return { error: 'not_todays_text_post' };
+  const claimed = await env.DB.prepare(`INSERT OR IGNORE INTO publicaciones (dia, fecha) VALUES ('repost-2026-12-17', ?1)`).bind(Date.now()).run();
+  if (!claimed.meta.changes) return { error: 'already_done' };
+  let image;
+  try {
+    image = await mapImageWithRetries(env);
+  } catch (err) {
+    await env.DB.prepare(`DELETE FROM publicaciones WHERE dia = 'repost-2026-12-17'`).run();
+    return { error: 'no_picture', detail: String(err) };
+  }
+  await postToFacebook(env, await dailyPostText(env, Date.now()), image);
+  const del = await fetch(`https://graph.facebook.com/${encodeURIComponent(id)}?access_token=${encodeURIComponent(env.FB_PAGE_TOKEN)}`, { method: 'DELETE' });
+  return { posted: true, deleted: (await del.json()).success === true, after: (await recentPosts(env)).posts };
 }
 
 /**

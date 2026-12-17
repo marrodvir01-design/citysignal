@@ -12,10 +12,10 @@ command = "node scripts/build.mjs"
 # Keep variables set in the Cloudflare dashboard (like FB_PAGE_ID) when a push redeploys the Worker.
 keep_vars = true
 
-# Daily Facebook post: every 10 minutes from 12:00 to 13:50 UTC, which covers 7 AM in Nuevo Laredo in winter
-# and in summer. Only the runs in the 7 AM hour do anything; they retry until the picture of the map is ready.
+# Daily Facebook post: every 10 minutes from 12:00 to 14:50 UTC, which covers 7:00 to 8:50 AM in Nuevo Laredo
+# in winter and in summer. Only runs in those local hours do anything; they retry until the picture of the map is ready.
 [triggers]
-crons = ["*/10 12-13 * * *"]
+crons = ["*/10 12-14 * * *"]
 
 # Headless browser (Cloudflare Browser Rendering, included in the free plan) that takes the picture of the map
 # for the daily Facebook post.
