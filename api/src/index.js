@@ -60,9 +60,7 @@ async function route(request, env, url) {
   if (parts[1] === 'export.csv' && method === 'GET') return exportCsv(env);
   if (parts[1] === 'daily-post' && parts.length === 2 && method === 'GET') return json({ text: await dailyPostText(env, Date.now()) });
   if (parts[1] === 'daily-post' && parts[2] === 'check' && method === 'GET') return json(await checkFacebook(env));
-  // Temporary, one time (Dec 17): list the page's latest posts, then replace today's text-only post with one with the map picture.
-  if (parts[1] === 'daily-post' && parts[2] === 'recent' && method === 'GET') return json(await recentPosts(env));
-  if (parts[1] === 'daily-post' && parts[2] === 'repost' && method === 'GET') return json(await repostToday(env, new URL(request.url).searchParams.get('id')));
+  if (parts[1] === 'daily-post' && parts[2] === 'fallas' && method === 'GET') return json(await imageFailures(env));
 
   throw new ApiError('not_found', 404);
 }
@@ -178,9 +176,34 @@ async function mapImageWithRetries(env, tries = 3) {
       return await mapImage(env);
     } catch (err) {
       console.error('map_image_failed', `try ${i}/${tries}`, String(err), JSON.stringify(err.pageLog || []));
+      await saveImageFailure(env, i, err);
       if (i >= tries) throw err;
       await new Promise((done) => setTimeout(done, 20000));
     }
+  }
+}
+
+/**
+ * Keeps the last failures of the map picture in D1 (time, try, error and what the page reported), so the cause
+ * can be read later at /api/daily-post/fallas without access to Cloudflare's logs.
+ */
+async function saveImageFailure(env, tryNumber, err) {
+  try {
+    await env.DB.prepare(`CREATE TABLE IF NOT EXISTS fallas_foto (fecha INTEGER NOT NULL, intento INTEGER, error TEXT, pagina TEXT)`).run();
+    await env.DB.prepare(`INSERT INTO fallas_foto (fecha, intento, error, pagina) VALUES (?1, ?2, ?3, ?4)`)
+      .bind(Date.now(), tryNumber, String(err).slice(0, 500), JSON.stringify(err.pageLog || []).slice(0, 2000)).run();
+    await env.DB.prepare(`DELETE FROM fallas_foto WHERE fecha < ?1`).bind(Date.now() - 60 * 24 * 3600 * 1000).run();
+  } catch (e) {
+    console.error('save_image_failure_failed', String(e));
+  }
+}
+
+async function imageFailures(env) {
+  try {
+    const { results } = await env.DB.prepare(`SELECT fecha, intento, error, pagina FROM fallas_foto ORDER BY fecha DESC LIMIT 30`).all();
+    return { fallas: results.map((r) => ({ fecha: new Date(r.fecha).toISOString(), intento: r.intento, error: r.error, pagina: JSON.parse(r.pagina || '[]') })) };
+  } catch {
+    return { fallas: [] };
   }
 }
 
@@ -236,32 +259,6 @@ async function dailyPost(env, now) {
     console.error('facebook_post_failed', String(err));
     await release();
   }
-}
-
-async function recentPosts(env) {
-  const url = `https://graph.facebook.com/${encodeURIComponent(env.FB_PAGE_ID)}/posts?fields=id,created_time,message,full_picture&limit=5&access_token=${encodeURIComponent(env.FB_PAGE_TOKEN)}`;
-  const data = await (await fetch(url)).json();
-  if (data.error) return { error: data.error.message };
-  return { posts: (data.data || []).map((p) => ({ id: p.id, created: p.created_time, picture: Boolean(p.full_picture), start: (p.message || '').slice(0, 60) })) };
-}
-
-async function repostToday(env, id) {
-  const { posts, error } = await recentPosts(env);
-  if (error) return { error };
-  const old = posts.find((p) => p.id === id);
-  if (!old || !old.created.startsWith('2026-12-17') || old.picture) return { error: 'not_todays_text_post' };
-  const claimed = await env.DB.prepare(`INSERT OR IGNORE INTO publicaciones (dia, fecha) VALUES ('repost-2026-12-17', ?1)`).bind(Date.now()).run();
-  if (!claimed.meta.changes) return { error: 'already_done' };
-  let image;
-  try {
-    image = await mapImageWithRetries(env);
-  } catch (err) {
-    await env.DB.prepare(`DELETE FROM publicaciones WHERE dia = 'repost-2026-12-17'`).run();
-    return { error: 'no_picture', detail: String(err) };
-  }
-  await postToFacebook(env, await dailyPostText(env, Date.now()), image);
-  const del = await fetch(`https://graph.facebook.com/${encodeURIComponent(id)}?access_token=${encodeURIComponent(env.FB_PAGE_TOKEN)}`, { method: 'DELETE' });
-  return { posted: true, deleted: (await del.json()).success === true, after: (await recentPosts(env)).posts };
 }
 
 /**

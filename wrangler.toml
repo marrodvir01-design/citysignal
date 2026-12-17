@@ -38,3 +38,7 @@ database_id = "0ac8fce2-ecdf-4d4a-8011-461ee7f36d48"
 #   TURNSTILE_SECRET  Cloudflare Turnstile secret; when unset, the bot check is skipped
 #   FB_PAGE_TOKEN     Facebook page access token; with the FB_PAGE_ID variable, posts the map
 #                     summary to that page every morning. When either is unset, nothing is posted.
+
+# Keep the Worker's logs (free plan: a few days) so a failed morning post can be looked up in Cloudflare.
+[observability]
+enabled = true
