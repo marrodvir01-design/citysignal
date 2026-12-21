@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#ffffff" />
+    <title>CitySignal</title>
+    <link rel="icon" href="favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="vendor/maplibre-gl.css" />
+    <link rel="stylesheet" href="styles.css" />
+    <script src="vendor/maplibre-gl.js"></script>
+    <script type="module" src="js/main.js"></script>
+  </head>
+  <body>
+    <header class="top">
+      <div class="brand">
+        <span class="logo" aria-hidden="true"><i class="dot dot-red"></i><i class="dot dot-yellow"></i><i class="dot dot-green"></i></span>
+        <div>
+          <h1 id="appName">CitySignal</h1>
+          <p id="tagline" class="muted small"></p>
+        </div>
+      </div>
+      <div class="top-actions">
+        <button id="langBtn" class="chip"></button>
+        <button id="menuBtn" class="chip">☰</button>
+      </div>
+    </header>
+    <p id="demoBanner" class="demo" hidden></p>
+    <section id="cityBanners" class="banners" aria-live="polite"></section>
+    <nav id="filters" class="filters"></nav>
+    <main class="map-wrap">
+      <div id="map"></div>
+      <div id="legend" class="legend"></div>
+      <button id="reportBtn" class="fab"></button>
+    </main>
+    <section id="sheet" class="sheet" hidden></section>
+    <section id="page" class="page" hidden></section>
+    <div id="toast" class="toast" role="status" hidden></div>
+  </body>
+</html>

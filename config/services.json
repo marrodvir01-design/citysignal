@@ -1,0 +1,32 @@
+[
+  {
+    "id": "agua",
+    "icon": "💧",
+    "states": [
+      { "id": "sin_agua", "type": "status" },
+      { "id": "baja_presion", "type": "status" },
+      { "id": "turbia", "type": "problem" },
+      { "id": "fuga", "type": "problem" },
+      { "id": "ya_tengo_agua", "type": "positive" },
+      { "id": "agua_bien", "type": "positive" }
+    ]
+  },
+  {
+    "id": "luz",
+    "icon": "💡",
+    "states": [
+      { "id": "sin_luz", "type": "status" },
+      { "id": "variaciones", "type": "status" },
+      { "id": "ya_tengo_luz", "type": "positive" }
+    ]
+  },
+  {
+    "id": "drenaje",
+    "icon": "🚧",
+    "states": [
+      { "id": "tapado", "type": "problem" },
+      { "id": "hundimiento", "type": "problem" },
+      { "id": "drenaje_arreglado", "type": "positive" }
+    ]
+  }
+]

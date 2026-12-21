@@ -1,0 +1,23 @@
+{
+  "name": "citysignal",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Open-source traffic-light map of public service failures, reported by residents in a few taps.",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "demo": "node scripts/build.mjs && node scripts/serve.mjs",
+    "db:init": "wrangler d1 execute citysignal --local --file=api/schema.sql",
+    "dev": "npm run db:init && wrangler dev",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@cloudflare/puppeteer": "2.0.1",
+    "h3-js": "4.5.0",
+    "maplibre-gl": "5.24.1"
+  },
+  "devDependencies": {
+    "wrangler": "4.173.1"
+  }
+}
