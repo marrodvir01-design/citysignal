@@ -20,7 +20,7 @@ import {
 import { cityForPoint } from '../shared/geo.js';
 import { cellToBoundary, cellToLatLng, cellToParent, latLngToCell } from '../vendor/h3-js.es.js';
 import { drawShareCard, shareCanvas } from './sharecard.js';
-import { drawStaticMap, hasWebGL } from './capture-static.js';
+import { createStaticMap, drawStaticMap, hasWebGL } from './capture-static.js';
 
 const COLORS = { red: '#d93025', orange: '#ef7d0b', yellow: '#f2b705', lime: '#9bbf1f', green: '#1e8e3e', none: '#9aa0a6' };
 // Zones grouped by zoom: up close each zone on its own; zoomed out, zones join into bigger hexagons
@@ -50,6 +50,8 @@ const app = {
   service: 'all',
   map: null,
   mapReady: false,
+  // Without WebGL (MapLibre can't draw): the simple map from capture-static.js.
+  staticMap: null,
   flow: null,
 };
 
@@ -68,13 +70,15 @@ async function boot() {
   app.store = await createStore(app.bundle);
   document.title = instance.name;
   renderChrome();
-  if (CAPTURE && !hasWebGL()) {
+  const webgl = hasWebGL();
+  if (CAPTURE && !webgl) {
     await refresh();
     await drawStaticCapture();
     document.body.dataset.listo = '1';
     return;
   }
-  initMap();
+  if (webgl) initMap();
+  else initStaticMap();
   await refresh();
   app.loaded = true;
   if (CAPTURE) {
@@ -404,6 +408,10 @@ function mapFeatures() {
 }
 
 function updateMap() {
+  if (app.staticMap) {
+    app.staticMap.redraw();
+    return;
+  }
   if (!app.mapReady) return;
   const { features, counts } = mapFeatures();
   app.map.getSource('zones').setData({ type: 'FeatureCollection', features });
@@ -417,22 +425,45 @@ function drawStaticCapture() {
     const [lat, lng] = cellToLatLng(r.zone);
     return [lng, lat];
   });
-  const { features, counts } = mapFeatures();
-  const stepAt = (zoom) => ZOOM_GROUPS.find((g) => zoom >= (g.minzoom ?? -Infinity) && zoom < (g.maxzoom ?? Infinity)).step;
   return drawStaticMap({
     container: document.getElementById('map'),
     points,
     center: instance.map.center,
     maxZoom: instance.map.zoom,
-    featuresFor: (zoom) => {
-      const step = stepAt(zoom);
-      return { features: features.filter((f) => f.properties.step === step), counts: counts.filter((f) => f.properties.step === step) };
-    },
-    credits: [...new Set(app.bundle.cities.map((c) => c.zoneNamesSource).filter(Boolean))].map((s) => `${t('zone.namesCredit')}: ${s}`),
+    featuresFor: staticFeatures,
+    credits: zoneNameCredits(),
+  });
+}
+
+/** The live map's hexagons and counts for the zoom group shown at `zoom`, for the map without WebGL. */
+function staticFeatures(zoom) {
+  const { features, counts } = mapFeatures();
+  const step = ZOOM_GROUPS.find((g) => zoom >= (g.minzoom ?? -Infinity) && zoom < (g.maxzoom ?? Infinity)).step;
+  return { features: features.filter((f) => f.properties.step === step), counts: counts.filter((f) => f.properties.step === step) };
+}
+
+function zoneNameCredits() {
+  return [...new Set(app.bundle.cities.map((c) => c.zoneNamesSource).filter(Boolean))].map((s) => `${t('zone.namesCredit')}: ${s}`);
+}
+
+/** The site in a browser without WebGL: the same map, drawn with plain tiles and SVG, that you can move and tap. */
+function initStaticMap() {
+  const { instance } = app.bundle;
+  app.staticMap = createStaticMap({
+    container: document.getElementById('map'),
+    center: instance.map.center,
+    zoom: instance.map.zoom,
+    featuresFor: staticFeatures,
+    credits: zoneNameCredits(),
+    onClick: (lngLat, feature) => mapClicked(lngLat, feature?.properties, (center, zoom) => app.staticMap.setView(center, zoom)),
   });
 }
 
 function showPick(lngLat) {
+  if (app.staticMap) {
+    app.staticMap.setPick(lngLat);
+    return;
+  }
   if (!app.mapReady) return;
   app.map.getSource('pick').setData(
     lngLat
@@ -442,21 +473,26 @@ function showPick(lngLat) {
 }
 
 function onMapClick(e) {
+  const layers = ZOOM_GROUPS.map((g) => `zones-fill-${g.step}`);
+  const hit = app.flow ? null : app.map.queryRenderedFeatures(e.point, { layers })[0];
+  mapClicked([e.lngLat.lng, e.lngLat.lat], hit?.properties, (center, zoom) => app.map.easeTo({ center, zoom }));
+}
+
+/** A tap on the map (live or without WebGL): picks the report's place, opens a zone or zooms into a group. */
+function mapClicked(lngLat, hit, zoomTo) {
   if (app.flow?.step === 'location') {
-    choosePoint([e.lngLat.lng, e.lngLat.lat]);
+    choosePoint(lngLat);
     return;
   }
   if (app.flow) return;
-  const layers = ZOOM_GROUPS.map((g) => `zones-fill-${g.step}`);
-  const hit = app.map.queryRenderedFeatures(e.point, { layers })[0];
   if (!hit) return;
-  if (hit.properties.step === 0) {
-    openZone(hit.properties.zone, hit.properties.city);
+  if (hit.step === 0) {
+    openZone(hit.zone, hit.city);
   } else {
     // A group of zones: zoom in to see the zones inside it.
-    const [lat, lng] = cellToLatLng(hit.properties.zone);
-    const group = ZOOM_GROUPS.find((g) => g.step === hit.properties.step - 1);
-    app.map.easeTo({ center: [lng, lat], zoom: group.minzoom + 0.5 });
+    const [lat, lng] = cellToLatLng(hit.zone);
+    const group = ZOOM_GROUPS.find((g) => g.step === hit.step - 1);
+    zoomTo([lng, lat], group.minzoom + 0.5);
   }
 }
 
@@ -862,6 +898,7 @@ function locate() {
       if (!app.flow || !['locating', 'location'].includes(app.flow.step)) return;
       const point = [pos.coords.longitude, pos.coords.latitude];
       app.map?.flyTo({ center: point, zoom: 14 });
+      app.staticMap?.setView(point, 14);
       choosePoint(point);
       localeForPlace(point);
     },
